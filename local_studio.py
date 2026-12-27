@@ -326,7 +326,7 @@ async function loadBundles() {
   `).join('');
 }
 
-async function saveMeta(bundleId, i) {
+async function saveMeta(bundleId, i, silent=false) {
   const payload = {
     bundle_id: bundleId,
     title: document.getElementById('t_'+i).value,
@@ -334,7 +334,7 @@ async function saveMeta(bundleId, i) {
     hashtags: document.getElementById('h_'+i).value.split(/[,，]/).map(s=>s.trim()).filter(Boolean)
   };
   const res = await api('/api/save_meta', payload);
-  alert(res.ok ? '✅ 已保存文案配置' : ('❌ 保存失败: ' + res.error));
+  if (!silent) alert(res.ok ? '✅ 已保存文案配置' : ('❌ 保存失败: ' + res.error));
 }
 
 async function runLogin() {
@@ -362,7 +362,7 @@ async function runGenerate(mode) {
 }
 
 async function uploadBundle(bundleId, i) {
-  await saveMeta(bundleId, i);
+  await saveMeta(bundleId, i, true);
   const res = await api('/api/upload', {
     ...getAuthOpts(),
     bundle_id: bundleId,

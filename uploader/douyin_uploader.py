@@ -365,183 +365,258 @@ def do_login(account: str = "default", profile_dir: str = "", channel: str = "",
     return 0
 
 
+def _dismiss_overlays(page: Page) -> None:
+    """Clear hashtag dropdowns and onboarding tooltips that can intercept clicks."""
+    try:
+        page.keyboard.press("Escape")
+        time.sleep(0.25)
+        page.evaluate(
+            """() => {
+                if (document.activeElement && document.activeElement.blur) {
+                    document.activeElement.blur();
+                }
+                document.querySelectorAll('.shepherd-element, .shepherd-modal-overlay-container').forEach(el => el.remove());
+            }"""
+        )
+    except Exception:
+        pass
+
+
+def wait_for_publish_page(page: Page, timeout_sec: int = 90) -> None:
+    """Wait until Douyin transitions from /upload to /post/video or /publish."""
+    print("⏳ 等待跳转到抖音视频发布编辑页...", flush=True)
+    deadline = time.time() + timeout_sec
+    while time.time() < deadline:
+        url = (page.url or "").lower()
+        if "/content/post/video" in url or "/content/publish" in url:
+            print(f"📄 已进入发布编辑页: {page.url}", flush=True)
+            return
+        try:
+            if page.locator('input[placeholder*="填写作品标题"], div.zone-container[contenteditable="true"]').first.is_visible(timeout=500):
+                print(f"📄 发布表单已出现: {page.url}", flush=True)
+                return
+        except Exception:
+            pass
+        time.sleep(0.8)
+    print(f"⚠️ 未检测到标准发布页 URL（当前: {page.url}），继续尝试定位表单...", flush=True)
+
+
 def wait_for_upload_finished(page: Page, timeout_sec: int = 180) -> None:
     """Wait until Douyin finishes uploading & transcoding the video file."""
-    print("⏳ 等待视频上传与后台转码完成...")
+    print("⏳ 等待视频上传与转码完成（检测「重新上传」标识）...", flush=True)
     deadline = time.time() + timeout_sec
-    entered_edit = False
     while time.time() < deadline:
-        # 1. 是否进入发布编辑表单
-        if not entered_edit:
-            for sel in [
-                'div[contenteditable="true"]',
-                'input[placeholder*="填写作品标题"]',
-                'text=发布设置',
-                'text=重新上传',
-            ]:
-                try:
-                    if page.locator(sel).first.is_visible(timeout=500):
-                        entered_edit = True
-                        print("📄 已进入视频信息编辑页，继续等待上传进度达到 100%...")
-                        break
-                except Exception:
-                    continue
-
-        # 2. 检测“重新上传”按钮出现且无“上传中 / 解析中”字样
-        if entered_edit:
-            still_uploading = False
-            for busy_sel in ["text=上传中", "text=正在上传", "text=转码中", "text=解析中"]:
-                try:
-                    if page.locator(busy_sel).first.is_visible(timeout=400):
-                        still_uploading = True
-                        break
-                except Exception:
-                    continue
-            if not still_uploading:
-                for done_sel in ["text=重新上传", "text=检测通过", "text=预览"]:
-                    try:
-                        if page.locator(done_sel).first.is_visible(timeout=600):
-                            print("✅ 视频上传及转码完成！")
-                            return
-                    except Exception:
-                        continue
+        try:
+            if page.locator('[class^="long-card"] div:has-text("重新上传"), text=重新上传').first.is_visible(timeout=600):
+                print("✅ 视频已上传完成！", flush=True)
+                return
+        except Exception:
+            pass
         time.sleep(2.0)
-
-    print("⚠️ 等待上传完成超时（可能网络较慢或遇到风控弹窗），继续尝试填写表单。")
+    print("⚠️ 等待「重新上传」超时，继续执行后续步骤。", flush=True)
 
 
 def fill_caption_and_hashtags(page: Page, title: str, caption: str, hashtags: List[str]) -> None:
-    """Fill Douyin title (<=30 chars), caption text, and #hashtags."""
-    title_selectors = [
-        'input[placeholder*="填写作品标题"]',
-        'input[placeholder*="好的作品标题"]',
-        'input[placeholder*="标题"]',
-    ]
+    """Fill 2026 Douyin Creator Center title (<=30 chars), description, and #hashtags."""
+    # 1. 等待作品标题框渲染（post/video 页在视频上传期间可能延迟 10~40s 才挂载表单）
     short_title = title.strip()[:30]
-    for sel in title_selectors:
-        loc = page.locator(sel).first
-        try:
-            if loc.is_visible(timeout=2000):
-                loc.click()
-                loc.fill(short_title)
-                print(f"📝 已填入作品标题: {short_title}")
-                break
-        except Exception:
-            continue
+    title_loc = page.locator(
+        'input[placeholder*="填写作品标题"], input[placeholder*="好的作品标题"], input.semi-input[placeholder*="标题"]'
+    ).first
+    try:
+        print("⏳ 等待标题与简介表单渲染...", flush=True)
+        title_loc.wait_for(state="visible", timeout=90000)
+        title_loc.scroll_into_view_if_needed(timeout=3000)
+        title_loc.click()
+        title_loc.fill(short_title)
+        print(f"📝 已填入作品标题: {short_title}", flush=True)
+    except Exception as exc:
+        print(f"⚠️ 未自动定位到标题输入框（{exc}），继续尝试填写简介...", flush=True)
 
-    editor_selectors = [
-        '.zone-container[contenteditable="true"]',
+    # 2. 定位正文简介与话题编辑器（2026 抖音 DOM: div.zone-container[contenteditable="true"]）
+    editor = None
+    for sel in [
+        'div.zone-container[contenteditable="true"]',
         'div[data-placeholder*="作品简介"]',
         'div[data-placeholder*="添加作品简介"]',
         'div[contenteditable="true"]',
-    ]
-    editor = None
-    for sel in editor_selectors:
+    ]:
         loc = page.locator(sel).first
         try:
-            if loc.is_visible(timeout=2500):
-                editor = loc
-                break
+            loc.wait_for(state="visible", timeout=15000 if editor is None else 2500)
+            editor = loc
+            break
         except Exception:
             continue
 
     if editor is None:
-        print("⚠️ 未自动定位到简介输入框（后台 DOM 可能改版），请在浏览器中手动粘贴文案。")
+        print("⚠️ 未自动定位到简介输入框（后台 DOM 可能改版），请在浏览器中手动粘贴文案。", flush=True)
         return
 
+    editor.scroll_into_view_if_needed(timeout=3000)
     editor.click()
     time.sleep(0.4)
-    page.keyboard.insert_text(caption.strip() + " ")
-    time.sleep(0.4)
+    # 兼容 macOS (Meta+A) 与 Windows/Linux (Control+A) 清空已有占位内容
+    select_all = "Meta+A" if sys.platform == "darwin" else "Control+A"
+    page.keyboard.press(select_all)
+    page.keyboard.press("Backspace")
+    time.sleep(0.25)
 
-    for tag in hashtags[:5]:
+    # 先写入正文简介（使用 insert_text 避免中文输入法丢字）
+    if caption and caption.strip():
+        page.keyboard.insert_text(caption.strip())
+        time.sleep(0.35)
+        print("📝 已填入作品简介正文。", flush=True)
+
+    # 再逐个写入 #话题 标签
+    written_tags = 0
+    for tag in (hashtags or [])[:5]:
         clean_tag = tag.lstrip("#").strip()
         if not clean_tag:
             continue
-        page.keyboard.type(f"#{clean_tag}", delay=45)
-        time.sleep(0.8)
+        page.keyboard.insert_text(f" #{clean_tag}")
+        time.sleep(0.75)
         page.keyboard.press("Space")
         time.sleep(0.35)
-    print(f"🏷️ 已填入简介与 {min(5, len(hashtags))} 个话题标签。")
+        written_tags += 1
+
+    # 收起话题联想浮层，避免遮挡后续封面/自主声明点击
+    _dismiss_overlays(page)
+    print(f"🏷️ 已填入 {written_tags} 个话题标签。", flush=True)
 
 
 def try_upload_cover(page: Page, cover_path: Path) -> bool:
     """Attempt to upload the 9:16 vertical cover image (cover.jpg)."""
     if not cover_path.exists():
         return False
-    print(f"🖼️ 正在尝试自动上传竖屏封面: {cover_path.name}")
+    print(f"🖼️ 正在尝试自动上传竖屏封面: {cover_path.name}", flush=True)
+    _dismiss_overlays(page)
     try:
-        # 1. 打开封面设置弹窗
+        # 1. 点击「选择封面 / 编辑封面 / 设置竖封面」打开弹窗
         opened = False
-        for sel in ["text=选择封面", "text=设置竖封面", "text=编辑封面", "text=上传封面"]:
+        for sel in ["text=选择封面", "text=编辑封面", "text=设置竖封面", "text=设置封面"]:
             loc = page.locator(sel).first
-            if loc.is_visible(timeout=2000):
-                loc.click()
-                opened = True
-                time.sleep(1.2)
-                break
+            try:
+                if loc.is_visible(timeout=2000):
+                    loc.scroll_into_view_if_needed(timeout=2000)
+                    loc.click(force=True)
+                    opened = True
+                    time.sleep(1.5)
+                    break
+            except Exception:
+                continue
         if not opened:
-            print("ℹ️ 未找到「选择封面」入口，可在发布页手动上传封面。")
+            print("ℹ️ 未找到「选择封面 / 编辑封面」入口，可在发布页手动上传封面。", flush=True)
             return False
 
-        # 2. 切到“上传封面”标签（如存在）
+        # 2. 切到「上传封面」标签（如存在）
         try:
             tab = page.locator("text=上传封面").first
-            if tab.is_visible(timeout=2000):
-                tab.click()
-                time.sleep(0.8)
+            if tab.is_visible(timeout=2500):
+                tab.click(force=True)
+                time.sleep(1.0)
         except Exception:
             pass
 
-        # 3. 定位图片 file input 并上传
-        img_input = page.locator('input[type="file"][accept*="image"]').last
+        # 3. 精准定位「点击上传文件」拖拽区内的图片 file input（避开 AI 参考图 input）
+        img_input = None
+        drag_area = page.locator(".semi-upload-drag-area").filter(has_text="点击上传文件").first
+        if drag_area.count() > 0:
+            cand = drag_area.locator("..").locator('input[type="file"]').first
+            if cand.count() > 0:
+                img_input = cand
+        if img_input is None:
+            img_input = page.locator('input.semi-upload-hidden-input[accept*="image"], input[type="file"][accept*="image"]').last
+
         img_input.set_input_files(str(cover_path))
         time.sleep(2.5)
 
-        # 4. 点击弹窗“完成 / 确认”
-        for done_sel in ["button:has-text('完成')", "button:has-text('确定')", "button:has-text('确认')"]:
+        # 4. 点击弹窗「完成 / 确定」
+        for done_sel in [
+            ".semi-modal-content button:has-text('完成')",
+            "button.semi-button-primary:has-text('完成')",
+            "button:has-text('完成')",
+            "button:has-text('确定')",
+        ]:
             btn = page.locator(done_sel).last
-            if btn.is_visible(timeout=2500):
-                btn.click()
-                time.sleep(1.0)
-                print("✅ 已自动上传并应用自定义封面！")
-                return True
+            try:
+                if btn.is_visible(timeout=2500):
+                    btn.click(force=True)
+                    time.sleep(1.2)
+                    print("✅ 已自动上传并应用自定义封面！", flush=True)
+                    return True
+            except Exception:
+                continue
 
-        print("ℹ️ 封面图已选择，如弹窗未自动关闭请手动点击「完成」。")
+        print("ℹ️ 封面图已选择，如弹窗未自动关闭请手动点击「完成」。", flush=True)
         return True
     except Exception as exc:
-        print(f"⚠️ 自动上传封面跳过（{exc}），你可以在浏览器中手动上传: {cover_path}")
+        print(f"⚠️ 自动上传封面跳过（{exc}），你可以在浏览器中手动上传: {cover_path}", flush=True)
         return False
 
 
 def try_declare_aigc(page: Page) -> bool:
-    """Attempt to toggle Douyin's mandatory '内容由AI生成' disclosure switch."""
-    print("🤖 正在查找「作品声明 / 内容由AI生成」合规选项...")
-    page.mouse.wheel(0, 900)
-    time.sleep(0.8)
-
-    for trigger in ["text=自主声明", "text=添加声明", "text=作品声明"]:
-        try:
-            loc = page.locator(trigger).first
-            if loc.is_visible(timeout=1500):
-                loc.click()
-                time.sleep(0.6)
+    """Toggle Douyin's 2026 '自主声明 -> 内容由AI生成 -> 确定' modal flow."""
+    print("🤖 正在查找「自主声明 -> 内容由AI生成」合规选项...", flush=True)
+    _dismiss_overlays(page)
+    try:
+        # 1. 定位并点击自主声明入口
+        entry = None
+        for etext in ["请选择自主声明", "请选择声明类型", "添加自主声明", "自主声明", "作品声明"]:
+            cand = page.get_by_text(etext).first
+            if cand.count() > 0:
+                entry = cand
                 break
-        except Exception:
-            continue
+        if entry is None:
+            page.mouse.wheel(0, 1200)
+            time.sleep(0.8)
+            for etext in ["请选择自主声明", "请选择声明类型", "添加自主声明", "自主声明", "作品声明"]:
+                cand = page.get_by_text(etext).first
+                if cand.count() > 0:
+                    entry = cand
+                    break
 
-    for label in ["text=内容由AI生成", "text=AI生成", "text=由AI生成"]:
-        try:
+        if entry is not None:
+            try:
+                entry.scroll_into_view_if_needed(timeout=3000)
+            except Exception:
+                pass
+            entry.click(timeout=5000, force=True)
+            time.sleep(1.2)
+
+        # 2. 在「请选择声明类型」弹窗中选择「内容由AI生成」
+        dialog = page.locator(".semi-modal-content").filter(has_text="请选择声明类型").first
+        if dialog.count() == 0:
+            dialog = page.locator(".semi-modal-body").filter(has_text="请选择声明类型").first
+
+        if dialog.count() > 0:
+            option = dialog.locator("label.semi-radio").filter(has_text="内容由AI生成").first
+            if option.count() > 0:
+                option.click(timeout=5000, force=True)
+            else:
+                dialog.get_by_text("内容由AI生成").first.click(timeout=5000, force=True)
+            time.sleep(0.5)
+
+            confirm_btn = dialog.locator("button.semi-button-primary").filter(has_text="确定").first
+            if confirm_btn.count() == 0:
+                confirm_btn = page.get_by_role("button", name="确定").first
+            confirm_btn.click(timeout=5000, force=True)
+            time.sleep(0.6)
+            print("✅ 已自动勾选「自主声明 -> 内容由AI生成」！", flush=True)
+            return True
+
+        # 兜底：部分版本直接内联展示选项
+        for label in ["text=内容由AI生成", "text=由AI生成"]:
             loc = page.locator(label).first
-            if loc.is_visible(timeout=2000):
-                loc.click()
-                time.sleep(0.5)
-                print("✅ 已尝试勾选「内容由AI生成」合规声明（发布前请肉眼复核）。")
+            if loc.is_visible(timeout=1500):
+                loc.click(force=True)
+                print("✅ 已勾选「内容由AI生成」声明。", flush=True)
                 return True
-        except Exception:
-            continue
+    except Exception as exc:
+        print(f"⚠️ 自动勾选「内容由AI生成」失败（{exc}），请在发布前手动勾选！", flush=True)
+        return False
 
-    print("⚠️ 未能自动匹配到「内容由AI生成」开关（后台 UI 可能更新），请务必在发布前手动勾选！")
+    print("⚠️ 未匹配到「内容由AI生成」弹窗，请务必在发布前手动勾选！", flush=True)
     return False
 
 
@@ -549,23 +624,23 @@ def try_set_schedule(page: Page, schedule_str: str) -> bool:
     try:
         dt = datetime.strptime(schedule_str.strip(), "%Y-%m-%d %H:%M")
     except ValueError:
-        print(f"⚠️ 定时格式错误（应为 YYYY-MM-DD HH:MM）: {schedule_str}")
+        print(f"⚠️ 定时格式错误（应为 YYYY-MM-DD HH:MM）: {schedule_str}", flush=True)
         return False
 
     formatted = dt.strftime("%Y-%m-%d %H:%M")
     try:
         page.locator("text=定时发布").first.click(timeout=3000)
         time.sleep(0.6)
-        dt_input = page.locator('input[placeholder*="日期和时间"], input[placeholder*="发布时间"]').first
+        dt_input = page.locator('.semi-input[placeholder="日期和时间"], input[placeholder*="日期和时间"], input[placeholder*="发布时间"]').first
         dt_input.click(timeout=3000)
-        page.keyboard.press("Control+A")
-        page.keyboard.press("Meta+A")
-        dt_input.fill(formatted)
+        select_all = "Meta+A" if sys.platform == "darwin" else "Control+A"
+        page.keyboard.press(select_all)
+        page.keyboard.type(formatted)
         page.keyboard.press("Enter")
-        print(f"⏰ 已填入定时发布时间: {formatted}")
+        print(f"⏰ 已填入定时发布时间: {formatted}", flush=True)
         return True
     except Exception as exc:
-        print(f"⚠️ 自动填写定时发布失败（{exc}），请在浏览器中手动选择时间: {formatted}")
+        print(f"⚠️ 自动填写定时发布失败（{exc}），请在浏览器中手动选择时间: {formatted}", flush=True)
         return False
 
 
@@ -595,13 +670,13 @@ def upload_bundle(
         return 1
 
     pdir = resolve_profile_dir(account, profile_dir)
-    print("=" * 62)
-    print(f"🎬 准备上传抖音成品包: {bundle_dir.name}")
-    print(f"   账号标识: {account}")
-    print(f"   视频文件: {video_path.name} ({meta.get('duration_seconds')}s, {meta.get('resolution')})")
-    print(f"   封面文件: {cover_path.name if cover_path.exists() else '无'}")
-    print(f"   AI 声明 : {'是（法规必填）' if meta.get('aigc_declared', True) else '否'}")
-    print("=" * 62)
+    print("=" * 62, flush=True)
+    print(f"🎬 准备上传抖音成品包: {bundle_dir.name}", flush=True)
+    print(f"   账号标识: {account}", flush=True)
+    print(f"   视频文件: {video_path.name} ({meta.get('duration_seconds')}s, {meta.get('resolution')})", flush=True)
+    print(f"   封面文件: {cover_path.name if cover_path.exists() else '无'}", flush=True)
+    print(f"   AI 声明 : {'是（法规必填）' if meta.get('aigc_declared', True) else '否'}", flush=True)
+    print("=" * 62, flush=True)
 
     with sync_playwright() as p:
         context, page, should_close = open_browser(p, pdir, channel=channel, cdp_url=cdp_url)
@@ -610,22 +685,24 @@ def upload_bundle(
             time.sleep(2.5)
 
             if not is_logged_in(context, page):
-                print("⚠️ 当前尚未登录或登录态已过期。")
+                print("⚠️ 当前尚未登录或登录态已过期。", flush=True)
                 wait_for_manual_login(context, page)
                 page.goto(CREATOR_UPLOAD_URL, wait_until="domcontentloaded", timeout=60000)
                 time.sleep(2.5)
 
-            # 1. 选择并上传视频
-            print("⬆️ 正在选择并上传视频文件...")
-            file_input = page.locator('input[type="file"][accept*="video"], input[type="file"]').first
+            # 1. 选择并上传视频文件（精准定位上传页 input）
+            print("⬆️ 正在选择并上传视频文件...", flush=True)
+            file_input = page.locator(
+                "input.upload-btn-input, div[class^='container'] input[accept], input[type='file'][accept*='video'], input[type='file']"
+            ).first
+            file_input.wait_for(state="attached", timeout=30000)
             file_input.set_input_files(str(video_path))
 
-            # 2. 等待上传与转码完成
-            wait_for_upload_finished(page, timeout_sec=180)
-            time.sleep(1.5)
-            print(f"🔎 上传后当前页面 URL: {page.url} (frames={len(page.frames)})", flush=True)
+            # 2. 等待页面跳转到 /content/post/video 或 /content/publish
+            wait_for_publish_page(page, timeout_sec=90)
+            time.sleep(1.2)
 
-            # 3. 填入标题、正文与话题标签
+            # 3. 填入作品标题、简介正文与话题标签（内部自动等待表单渲染完成）
             fill_caption_and_hashtags(
                 page=page,
                 title=meta.get("title", ""),
@@ -633,15 +710,20 @@ def upload_bundle(
                 hashtags=meta.get("hashtags", []),
             )
 
-            # 4. 上传 9:16 封面图
+            # 4. 等待视频本身上传完成（出现「重新上传」）
+            wait_for_upload_finished(page, timeout_sec=180)
+            time.sleep(1.0)
+            print(f"🔎 上传后当前页面 URL: {page.url} (frames={len(page.frames)})", flush=True)
+
+            # 5. 上传 9:16 封面图
             if upload_cover and cover_path.exists():
                 try_upload_cover(page, cover_path)
 
-            # 5. 尝试勾选「内容由AI生成」
+            # 6. 勾选「自主声明 -> 内容由AI生成」
             if meta.get("aigc_declared", True):
                 try_declare_aigc(page)
 
-            # 6. 如指定定时发布，填入时间
+            # 7. 如指定定时发布，填入时间
             if schedule_str:
                 try_set_schedule(page, schedule_str)
 
