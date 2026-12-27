@@ -1,101 +1,83 @@
-# 抖音 9:16「数据/代码趣味动画」自动生成 & 本机半自动发布流水线
+# 抖音 9:16「数据/代码趣味动画」自动生成 & 本机一键上传流水线
 
-一套**零成本起步、可插拔升级**的竖屏短视频（1080×1920, 9:16, 30fps）自动化原型：
-- **零成本模式**：内置分镜剧本 + 微软免费神经网络配音（`edge-tts`）+ 纯代码程序化动画（真实算法可视化 / 语法高亮代码终端 / 动态柱状图 / 蒙特卡洛收敛曲线）+ 无版权程序化科技感 BGM + 抖音安全区动态字幕 + 高点击率封面图 + AIGC 合规元数据。
-- **低成本扩展**：配置任意 OpenAI 兼容 API（DeepSeek / 通义千问 / OpenAI / Gemini 等），即可输入一句话主题自动生成全新分镜并渲染成片。
-- **本机安全发布**：配套 `uploader/douyin_uploader.py`（Playwright 有头模式），支持在你自己电脑上复用登录态自动填表、勾选 AI 声明、存草稿或设定时发布。
-
----
-
-## 目录结构
-
-```text
-douyin-video-pipeline/
-├── run_pipeline.py             # 一键生成成品包主入口
-├── requirements.txt            # Python 依赖
-├── episodes/                   # 内置分镜剧本（可直接修改或新增 JSON）
-│   ├── sorting_battle.json     # 冒泡排序 VS 快速排序 实时动画对决
-│   └── coin_flip_illusion.json # 赌徒谬误：10,000 次抛硬币蒙特卡洛模拟
-├── pipeline/
-│   ├── schema.py               # 分镜数据结构定义
-│   ├── script_generator.py     # 内置剧本加载 + OpenAI 兼容 LLM 生成器
-│   ├── tts_engine.py           # Edge-TTS 中文配音 + 字幕自动切分与对齐（带离线兜底）
-│   ├── bgm_synth.py            # 纯 NumPy 无版权科技风 BGM & 转场音效合成
-│   ├── renderer.py             # 1080×1920 9:16 30fps 动画渲染引擎 & 封面生成器
-│   └── packager.py             # FFmpeg 混音封装、SRT 导出、AIGC 元数据写入
-└── uploader/
-    └── douyin_uploader.py      # 本机运行的抖音创作者后台上传助手（Playwright）
-```
+一套**零成本起步、端到端打通**的竖屏短视频（1080×1920, 9:16, 30fps）自动化原型：
+- **自动生成**：内置分镜剧本 / OpenAI 兼容 LLM 一句话生成分镜 + 微软免费神经网络配音（`edge-tts`）+ 纯代码程序化动画 + 无版权科技感 BGM + 抖音安全区动态字幕 + 封面图 + MP4 `AIGC` 合规元数据。
+- **开箱即传**：仓库 `demos/` 已自带两套完整成品包（`video.mp4` + `cover.jpg` + `meta.json`），克隆到你电脑上无需重新渲染即可直接测试上传到抖音。
+- **两种本机上传方式**：可视化本地工作室 `local_studio.py`（点按钮操作）或一条命令全链路 `run_pipeline.py --upload-douyin`。
 
 ---
 
-## 一、环境安装（本机运行）
+## 一、最省事用法：本机一键启动可视化工作室（推荐）
 
-1. 确保系统已安装 **Python 3.10+** 与 **FFmpeg**（`ffmpeg -version` 可用）。
-2. 安装 Python 依赖：
+在你自己的电脑（macOS / Windows，常用国内网络）上克隆仓库后：
 
 ```bash
-pip install -r requirements.txt
-playwright install chromium   # 仅本机运行抖音上传脚本时需要
+git clone https://github.com/startweb-bot/douyin-video-pipeline.git
+cd douyin-video-pipeline
 ```
+
+* **macOS / Linux**：运行 `bash start_mac_linux.sh`
+* **Windows**：直接双击 `start_windows.bat`
+
+脚本会自动创建虚拟环境、安装依赖，并打开本机控制台（`http://127.0.0.1:8787`）：
+1. 点击右上角 **「1. 扫码登录抖音」**，在弹出的本机 Chrome 窗口里用抖音 App 扫码登录一次（登录态持久化在 `uploader/.profiles/`，长期复用）。
+2. 在「成品视频库」里直接预览 `demos/sorting_battle` 和 `demos/coin_flip_illusion`，可随时修改标题、简介、话题或填写定时发布时间。
+3. 点击 **「🚀 上传到抖音创作者后台」**，Chrome 会自动打开创作者后台，完成：
+   - 上传 MP4 视频并等待转码完成
+   - 填入作品标题、简介与 `#话题` 标签
+   - 自动上传 9:16 自定义封面 `cover.jpg`
+   - 自动勾选「内容由AI生成」合规声明
+   - 停留在发布页由你肉眼核验 10 秒后点击 **「存草稿」** 或 **「发布」**。
 
 ---
 
-## 二、一键生成 9:16 成品短视频
-
-### 1. 零成本直接跑内置剧本
+## 二、命令行一条龙用法（生成 + 自动上传）
 
 ```bash
-# 剧本 1：冒泡排序 vs 快速排序实时对决
-python run_pipeline.py --episode sorting_battle
+# 1. 首次扫码登录（只需一次）
+python uploader/douyin_uploader.py --login --chrome-channel chrome
 
-# 剧本 2：连出 5 次反面后第 6 次真是 90% 吗？（蒙特卡洛模拟）
-python run_pipeline.py --episode coin_flip_illusion
-```
+# 2. 检查登录态是否有效
+python uploader/douyin_uploader.py --check --chrome-channel chrome
 
-运行完成后，会在 `output/<slug>/` 下产出完整发布包：
-- `video.mp4`：1080×1920（9:16）30fps H.264 成品视频（含配音、BGM、安全区动态字幕、AIGC 元数据）
-- `cover.jpg`：1080×1920 抖音高点击率封面图
-- `subtitles.srt`：时间轴字幕文件
-- `meta.json`：标题、正文、话题标签与合规配置（供上传脚本读取）
-- `publish_checklist.txt`：人工核验清单
-- `preview_frames/`：每个场景的关键帧抽帧图，方便快速审片
+# 3. 直接测试上传仓库自带的成品包（存草稿/安全停留模式）
+python uploader/douyin_uploader.py --upload demos/sorting_battle --draft --chrome-channel chrome
 
-### 2. 接入 LLM 一句话生成新主题（可选）
+# 4. 生成新视频并立刻衔接上传到抖音
+python run_pipeline.py --episode coin_flip_illusion --upload-douyin --draft --chrome-channel chrome
 
-支持 DeepSeek、通义千问、OpenAI 等任意兼容接口：
-
-```bash
+# 5. 接入 LLM（如 DeepSeek）输入任意主题，生成并自动上传
 export LLM_API_KEY="你的API_KEY"
 export LLM_BASE_URL="https://api.deepseek.com/v1"
 export LLM_MODEL="deepseek-chat"
-
-python run_pipeline.py --topic "为什么哈希表查找只需要 O(1) 时间？用动画讲透"
+python run_pipeline.py --topic "为什么哈希表查找只需要 O(1) 时间？" --upload-douyin --draft --chrome-channel chrome
 ```
 
 ---
 
-## 三、本机上传到抖音创作者服务平台
+## 三、如果扫码提示「该二维码异常」怎么办？（真实 Chrome CDP 模式）
 
-> ⚠️ **合规与风控提示**
-> - 请在**你自己的日常电脑 + 固定国内网络**下运行上传脚本，不要在海外云服务器或无头模式（headless）下高频批量发号。
-> - 遇到扫码登录、短信验证或滑块风控时，直接在弹出的浏览器窗口里手动完成，脚本会自动等待并继续。
-> - 依据《人工智能生成合成内容标识办法》及抖音规则，AI 辅助生成视频请务必勾选「内容由AI生成」声明。
+部分电脑上抖音会识别到 Playwright 启动的自动化浏览器而提示二维码异常。**最稳的解法是直接接管你日常真实 Chrome**：
 
-### 第一步：首次扫码登录（持久化本机登录态）
+1. 先完全退出当前运行的 Chrome，再用远程调试端口启动日常 Chrome：
+   * **macOS**：
+     ```bash
+     /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --remote-debugging-port=9222
+     ```
+   * **Windows (PowerShell)**：
+     ```powershell
+     & "C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222
+     ```
+2. 在这个真实 Chrome 里正常打开 `https://creator.douyin.com/` 并扫码登录。
+3. 之后无论是用控制台还是命令行，加上 `--cdp-url http://127.0.0.1:9222` 即可直接复用你已登录的真实 Chrome 上传：
+   ```bash
+   python uploader/douyin_uploader.py --upload demos/sorting_battle --cdp-url http://127.0.0.1:9222 --draft
+   ```
 
-```bash
-python uploader/douyin_uploader.py --login
-```
+---
 
-### 第二步：半自动上传成品包（默认安全停留在发布页由你核验）
+## 四、合规与安全说明
 
-```bash
-# 推荐：自动上传视频、填标题/话题、勾选 AI 声明，最后停留在页面由你肉眼核验后点发布或存草稿
-python uploader/douyin_uploader.py --upload output/sorting_battle --draft
-
-# 如需填入抖音官方定时发布时间：
-python uploader/douyin_uploader.py --upload output/sorting_battle --schedule "2026-12-28 19:00"
-```
-
-如希望调用本机已安装的 Chrome（指纹更接近日常使用），可加上 `--chrome-channel chrome`。
+1. **为什么不要在海外云服务器跑上传**：抖音对海外机房 IP 与无头浏览器（headless）风控极严，务必在**自己日常电脑 + 固定国内网络 + 有头模式**下低频操作。
+2. **AIGC 强制标识**：依据《人工智能生成合成内容标识办法》，本流水线已自动在 MP4 容器写入 `AIGC` 元数据，并在上传脚本中尝试勾选「内容由AI生成」开关；发布前请务必肉眼确认该开关已勾选。
+3. **验证与风控**：遇到短信二次验证或安全校验弹窗时，脚本不会强行绕过，请直接在可见浏览器中手动完成后继续。

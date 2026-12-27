@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Main CLI entry point for the 9:16 Data/Code Short Video Automation Pipeline."""
+"""Main CLI entry point for the 9:16 Data/Code Short Video Automation Pipeline.
+
+Supports both standalone generation AND one-command end-to-end generation + local Douyin upload:
+  python run_pipeline.py --episode sorting_battle --upload-douyin --draft --chrome-channel chrome
+"""
 
 from __future__ import annotations
 
@@ -23,7 +27,7 @@ from pipeline.tts_engine import synthesize_scene_audio
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="零成本/低成本 9:16 数据与代码趣味动画短视频自动生成流水线"
+        description="零成本/低成本 9:16 数据与代码趣味动画短视频自动生成 & 本机抖音上传流水线"
     )
     src = parser.add_mutually_exclusive_group()
     src.add_argument(
@@ -55,6 +59,20 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="保留中间分镜音频与无声视频文件以便调试",
     )
+
+    # End-to-end local Douyin upload flags
+    up = parser.add_argument_group("本机一键上传到抖音（生成完成后自动衔接）")
+    up.add_argument(
+        "--upload-douyin",
+        action="store_true",
+        help="生成完成后自动调用本机浏览器上传到抖音创作者后台",
+    )
+    up.add_argument("--account", default="default", help="本机抖音账号别名（默认: default）")
+    up.add_argument("--chrome-channel", default="chrome", help="本机浏览器通道（默认: chrome）")
+    up.add_argument("--cdp-url", default="", help="可选：连接已开启远程调试的真实 Chrome（如 http://127.0.0.1:9222）")
+    up.add_argument("--draft", action="store_true", help="上传后存草稿 / 安全停留等待确认（推荐）")
+    up.add_argument("--schedule", default="", help='定时发布时间，如 "2026-12-28 19:00"')
+    up.add_argument("--auto-confirm", action="store_true", help="自动点击最终发布/存草稿按钮")
     return parser.parse_args()
 
 
@@ -79,7 +97,6 @@ def main() -> int:
     bundle_dir.mkdir(parents=True, exist_ok=True)
     temp_dir.mkdir(parents=True, exist_ok=True)
 
-    # Save resolved script snapshot for reproducibility
     (bundle_dir / "storyboard.json").write_text(
         json.dumps(episode.to_dict(), ensure_ascii=False, indent=2),
         encoding="utf-8",
@@ -160,8 +177,23 @@ def main() -> int:
     print(f"   视频成品: {final_mp4.resolve()} ({size_mb:.2f} MB, {total_duration:.1f}s)")
     print(f"   封面图片: {cover_jpg.resolve()}")
     print(f"   发布配置: {meta_path.resolve()}")
-    print(f"   关键帧图: {preview_dir.resolve()}")
     print("=" * 60)
+
+    # Optional Step 6: Immediately chain into local Douyin upload
+    if args.upload_douyin:
+        print("\n[6/6] 正在自动衔接本机抖音创作者后台上传流程...")
+        from uploader.douyin_uploader import upload_bundle
+
+        return upload_bundle(
+            bundle_dir=bundle_dir,
+            account=args.account,
+            channel=args.chrome_channel,
+            cdp_url=args.cdp_url,
+            draft_mode=args.draft or (not args.auto_confirm and not args.schedule),
+            schedule_str=args.schedule,
+            auto_confirm=args.auto_confirm,
+        )
+
     return 0
 
 

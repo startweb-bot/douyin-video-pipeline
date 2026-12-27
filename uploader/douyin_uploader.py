@@ -1,22 +1,29 @@
 #!/usr/bin/env python3
 """
-抖音创作者服务平台（creator.douyin.com）本机半自动上传脚本（Playwright）。
+抖音创作者服务平台（creator.douyin.com）本机上传助手（Playwright）。
 
-设计原则（安全与合规优先）：
-1. 必须在用户本机常用网络环境下、以【有头浏览器模式 (headless=False)】运行，降低风控风险。
-2. 绝不尝试绕过登录、短信验证或滑块人机校验；如遇风控弹窗，脚本会暂停并提示你在浏览器中手动完成。
-3. 默认采用 --draft（存草稿 / 停留等待人工确认）模式，避免 AI 成片未审片直接发出。
-4. 自动尝试勾选「内容由AI生成」合规声明（如前端改版未定位到开关，会明确提醒你手动勾选）。
+2026 实战加固特性：
+1. 支持两种最稳登录模式：
+   - 默认有头持久化模式（--chrome-channel chrome，复用本机 Chrome 与持久化目录）；
+   - 真实浏览器 CDP 接管模式（--cdp-url http://127.0.0.1:9222，直接连接你日常已登录的真实 Chrome，
+     彻底规避自动化指纹导致的「该二维码异常」问题）。
+2. 基于 Cookie（sessionid / sessionid_ss / sid_tt）+ 页面状态双检测，避免 SPA 页面跳转误判。
+3. 支持 --check 会话体检、多账号 --account 隔离、自动上传 9:16 封面 cover.jpg、等待转码完成、
+   填入标题/简介/话题、尝试勾选「内容由AI生成」、支持定时发布与默认安全人工确认模式。
+4. 合规底线：绝不尝试绕过验证码或短信验证；遇到风控弹窗会暂停，由你在可见浏览器中手动完成。
 
-使用方式：
-  第一步（首次登录，保存本机浏览器会话）：
-    python uploader/douyin_uploader.py --login
+常用命令：
+  1) 首次本机扫码登录：
+     python uploader/douyin_uploader.py --login --chrome-channel chrome
 
-  第二步（上传生成的成品包，默认停留让你预览并手动点击发布/存草稿）：
-    python uploader/douyin_uploader.py --upload output/sorting_battle --draft
+  2) 检查登录态是否有效：
+     python uploader/douyin_uploader.py --check --chrome-channel chrome
 
-  可选：自动点击存草稿 / 设定定时发布：
-    python uploader/douyin_uploader.py --upload output/sorting_battle --schedule "2026-12-28 19:00"
+  3) 上传成品包（默认安全停留在确认页，供你最后 10 秒核验后点击发布/存草稿）：
+     python uploader/douyin_uploader.py --upload demos/sorting_battle --draft --chrome-channel chrome
+
+  4) 连接已打开的真实 Chrome（先用 --remote-debugging-port=9222 启动 Chrome）：
+     python uploader/douyin_uploader.py --upload demos/sorting_battle --cdp-url http://127.0.0.1:9222 --draft
 """
 
 from __future__ import annotations
@@ -27,128 +34,282 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
-from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
+from playwright.sync_api import BrowserContext, Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
 
 CREATOR_HOME_URL = "https://creator.douyin.com/"
 CREATOR_UPLOAD_URL = "https://creator.douyin.com/creator-micro/content/upload"
-DEFAULT_PROFILE_DIR = Path(__file__).resolve().parent / ".browser_profile"
+PROFILES_ROOT = Path(__file__).resolve().parent / ".profiles"
+
+DOUYIN_AUTH_COOKIE_NAMES = {"sessionid", "sessionid_ss", "sid_tt", "sid_guard"}
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="抖音创作者服务平台本机上传助手（Playwright 有头模式，合规安全优先）"
+        description="抖音创作者服务平台本机上传助手（有头模式 / CDP 真实浏览器，安全合规优先）"
     )
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(
         "--login",
         action="store_true",
-        help="打开可见浏览器前往抖音创作者中心扫码/短信登录，并持久化本机登录态",
+        help="打开可见浏览器前往抖音创作者中心扫码/手机号登录，并持久化本机登录态",
+    )
+    mode.add_argument(
+        "--check",
+        action="store_true",
+        help="检查当前账号的本机登录态（Cookie）是否依然有效",
     )
     mode.add_argument(
         "--upload",
         type=str,
-        help="指定流水线生成的成品目录（包含 video.mp4, cover.jpg, meta.json）",
+        help="指定成品包目录（包含 video.mp4, cover.jpg, meta.json）",
+    )
+    parser.add_argument(
+        "--account",
+        type=str,
+        default="default",
+        help="本地账号别名（多账号隔离持久化目录，默认: default）",
     )
     parser.add_argument(
         "--profile-dir",
         type=str,
-        default=str(DEFAULT_PROFILE_DIR),
-        help="本机 Chromium 持久化用户目录（保留固定指纹与登录态）",
+        default="",
+        help="自定义浏览器持久化目录（留空则使用 uploader/.profiles/<account>）",
     )
     parser.add_argument(
         "--chrome-channel",
         type=str,
         default="",
-        help="可选：使用本机已安装的浏览器（如 chrome 或 msedge），留空使用 Playwright 内置 Chromium",
+        help="推荐使用本机真实浏览器通道（如 chrome 或 msedge）；留空使用 Playwright 内置 Chromium",
+    )
+    parser.add_argument(
+        "--cdp-url",
+        type=str,
+        default="",
+        help="可选：通过 CDP 接管已打开的真实 Chrome（例如 http://127.0.0.1:9222）",
     )
     parser.add_argument(
         "--draft",
         action="store_true",
-        help="上传并填写完成后尝试保存为草稿，或停留在页面等你确认（最稳妥）",
+        help="存草稿 / 安全停留模式（默认推荐）",
     )
     parser.add_argument(
         "--schedule",
         type=str,
         default="",
-        help='设置定时发布时间，格式如 "2026-12-28 19:00"（需在未来 2 小时至 14 天内）',
+        help='定时发布时间，格式 "YYYY-MM-DD HH:MM"（需在未来 2 小时至 14 天内）',
+    )
+    parser.add_argument(
+        "--no-cover",
+        action="store_true",
+        help="跳过自动上传 cover.jpg 自定义封面",
     )
     parser.add_argument(
         "--auto-confirm",
         action="store_true",
-        help="自动点击最终「发布」按钮（未传此参数时，脚本会在最后一步暂停由你肉眼核验后手动点发布）",
+        help="自动点击最终「暂存离开 / 发布」按钮（未传时会在最后一步暂停让你人工点确认）",
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--non-interactive",
+        action="store_true",
+        help="非交互终端模式（如从本地 Web Studio 启动时使用，避免阻塞在 input()）",
+    )
+    return parser.parse_args(argv)
 
 
-def launch_persistent_browser(playwright, profile_dir: Path, channel: str = ""):
+def resolve_profile_dir(account: str, custom_dir: str = "") -> Path:
+    if custom_dir:
+        return Path(custom_dir).expanduser().resolve()
+    safe_acc = "".join(c if c.isalnum() or c in "-_" else "_" for c in account.strip()) or "default"
+    return (PROFILES_ROOT / safe_acc).resolve()
+
+
+def open_browser(
+    playwright,
+    profile_dir: Path,
+    channel: str = "",
+    cdp_url: str = "",
+) -> Tuple[BrowserContext, Page, bool]:
+    """Open either a CDP-attached real Chrome or a persistent headed Chromium context.
+    Returns (context, page, should_close_context)."""
+    if cdp_url:
+        print(f"🔌 正在通过 CDP 连接本机真实浏览器: {cdp_url}")
+        browser = playwright.chromium.connect_over_cdp(cdp_url)
+        context = browser.contexts[0] if browser.contexts else browser.new_context()
+        page = context.new_page()
+        return context, page, False
+
     profile_dir.mkdir(parents=True, exist_ok=True)
     kwargs = dict(
         user_data_dir=str(profile_dir),
-        headless=False,  # 强烈建议始终保持有头模式，降低平台风控概率
-        viewport={"width": 1360, "height": 900},
+        headless=False,
+        viewport={"width": 1380, "height": 900},
         locale="zh-CN",
         timezone_id="Asia/Shanghai",
         args=["--disable-blink-features=AutomationControlled"],
     )
     if channel:
         kwargs["channel"] = channel
-    context = playwright.chromium.launch_persistent_context(**kwargs)
+    try:
+        context = playwright.chromium.launch_persistent_context(**kwargs)
+    except Exception as exc:
+        if channel:
+            print(f"⚠️ 未能启动本机通道 '{channel}' ({exc})，自动回退到 Playwright 内置 Chromium...")
+            kwargs.pop("channel", None)
+            context = playwright.chromium.launch_persistent_context(**kwargs)
+        else:
+            raise
     page = context.pages[0] if context.pages else context.new_page()
-    return context, page
+    return context, page, True
 
 
-def is_logged_in(page: Page) -> bool:
-    url = page.url
-    if "creator-micro" in url and "login" not in url:
+def has_douyin_auth_cookie(context: BrowserContext) -> bool:
+    try:
+        cookies = context.cookies(["https://creator.douyin.com", "https://www.douyin.com"])
+    except Exception:
+        cookies = context.cookies()
+    names = {c.get("name", "") for c in cookies if c.get("value")}
+    return bool(names & DOUYIN_AUTH_COOKIE_NAMES)
+
+
+def is_logged_in(context: BrowserContext, page: Page) -> bool:
+    url = page.url or ""
+    if "login" in url.lower():
+        return False
+    # 1. Cookie 判定（SPA 页面下最稳）
+    if has_douyin_auth_cookie(context) and "creator.douyin.com" in url:
+        # 排除明显停留在未登录首页的情况
+        try:
+            if page.locator("text=立即登录, text=我是创作者").first.is_visible(timeout=800):
+                return False
+        except Exception:
+            pass
         return True
-    # 尝试检测创作者后台典型侧边栏/发布入口元素
+    # 2. 创作者后台典型 DOM 兜底
     for selector in [
         "text=发布作品",
-        "text=作品管理",
-        "text=数据中心",
         "text=高清发布",
+        "text=作品管理",
+        "text=内容管理",
+        "text=数据中心",
     ]:
         try:
-            if page.locator(selector).first.is_visible(timeout=1500):
+            if page.locator(selector).first.is_visible(timeout=1000):
                 return True
         except Exception:
             continue
     return False
 
 
-def wait_for_manual_login(page: Page, timeout_sec: int = 300) -> None:
-    print("\n🔐 请在弹出的浏览器窗口中完成抖音创作者中心登录（扫码或手机号验证）。")
-    print("   登录成功后进入创作者首页，脚本会自动检测到并继续...\n")
+def wait_for_manual_login(context: BrowserContext, page: Page, timeout_sec: int = 300) -> None:
+    print("\n🔐 请在弹出的浏览器窗口中完成抖音创作者中心登录（推荐用抖音 App 扫码）。")
+    print("   提示：如遇「二维码异常」，建议改用本机真实 Chrome + --cdp-url 模式登录。")
+    print("   登录成功后，脚本会自动检测 Cookie 并继续...\n")
     deadline = time.time() + timeout_sec
     while time.time() < deadline:
-        if is_logged_in(page):
-            print("✅ 已检测到登录成功！登录态已自动持久化到本机浏览器目录。")
+        if is_logged_in(context, page):
+            print("✅ 已检测到登录成功！登录态已自动持久化到本机目录。")
             return
         time.sleep(2)
-    raise TimeoutError("等待登录超时，请重新运行 --login。")
+    raise TimeoutError("等待登录超时（5 分钟），请重新运行 --login。")
 
 
-def do_login(profile_dir: Path, channel: str) -> int:
+def check_login_status(account: str = "default", profile_dir: str = "", channel: str = "", cdp_url: str = "") -> bool:
+    pdir = resolve_profile_dir(account, profile_dir)
+    if not cdp_url and not pdir.exists():
+        print(f"ℹ️ 账号 '{account}' 尚未初始化本机登录目录，请先运行 --login。")
+        return False
     with sync_playwright() as p:
-        context, page = launch_persistent_browser(p, profile_dir, channel)
+        context, page, should_close = open_browser(p, pdir, channel=channel, cdp_url=cdp_url)
+        try:
+            page.goto(CREATOR_UPLOAD_URL, wait_until="domcontentloaded", timeout=60000)
+            time.sleep(3.0)
+            ok = is_logged_in(context, page)
+            if ok:
+                print(f"✅ 账号 '{account}' 登录态有效，可直接上传视频！")
+            else:
+                print(f"⚠️ 账号 '{account}' 登录态已失效或未登录，请重新运行 --login。")
+            return ok
+        finally:
+            if should_close:
+                context.close()
+            else:
+                page.close()
+
+
+def do_login(account: str = "default", profile_dir: str = "", channel: str = "", cdp_url: str = "") -> int:
+    pdir = resolve_profile_dir(account, profile_dir)
+    with sync_playwright() as p:
+        context, page, should_close = open_browser(p, pdir, channel=channel, cdp_url=cdp_url)
         try:
             page.goto(CREATOR_HOME_URL, wait_until="domcontentloaded", timeout=60000)
-            time.sleep(2)
-            if is_logged_in(page):
-                print("✅ 当前本机目录已处于登录状态，无需重复登录。")
+            time.sleep(2.5)
+            if is_logged_in(context, page):
+                print(f"✅ 账号 '{account}' 已处于登录状态，无需重复登录。")
             else:
-                wait_for_manual_login(page)
-            time.sleep(2)
+                # 尝试帮用户点开首页的“我是创作者”入口（如果存在）
+                try:
+                    btn = page.locator("text=我是创作者, text=立即登录").first
+                    if btn.is_visible(timeout=2000):
+                        btn.click()
+                except Exception:
+                    pass
+                wait_for_manual_login(context, page)
+            time.sleep(2.0)
         finally:
-            context.close()
+            if should_close:
+                context.close()
     return 0
 
 
+def wait_for_upload_finished(page: Page, timeout_sec: int = 180) -> None:
+    """Wait until Douyin finishes uploading & transcoding the video file."""
+    print("⏳ 等待视频上传与后台转码完成...")
+    deadline = time.time() + timeout_sec
+    entered_edit = False
+    while time.time() < deadline:
+        # 1. 是否进入发布编辑表单
+        if not entered_edit:
+            for sel in [
+                'div[contenteditable="true"]',
+                'input[placeholder*="填写作品标题"]',
+                'text=发布设置',
+                'text=重新上传',
+            ]:
+                try:
+                    if page.locator(sel).first.is_visible(timeout=500):
+                        entered_edit = True
+                        print("📄 已进入视频信息编辑页，继续等待上传进度达到 100%...")
+                        break
+                except Exception:
+                    continue
+
+        # 2. 检测“重新上传”按钮出现且无“上传中 / 解析中”字样
+        if entered_edit:
+            still_uploading = False
+            for busy_sel in ["text=上传中", "text=正在上传", "text=转码中", "text=解析中"]:
+                try:
+                    if page.locator(busy_sel).first.is_visible(timeout=400):
+                        still_uploading = True
+                        break
+                except Exception:
+                    continue
+            if not still_uploading:
+                for done_sel in ["text=重新上传", "text=检测通过", "text=预览"]:
+                    try:
+                        if page.locator(done_sel).first.is_visible(timeout=600):
+                            print("✅ 视频上传及转码完成！")
+                            return
+                    except Exception:
+                        continue
+        time.sleep(2.0)
+
+    print("⚠️ 等待上传完成超时（可能网络较慢或遇到风控弹窗），继续尝试填写表单。")
+
+
 def fill_caption_and_hashtags(page: Page, title: str, caption: str, hashtags: List[str]) -> None:
-    """Fill Douyin title + description + hashtags with resilient selector fallbacks."""
-    # 1. 尝试填写作品标题输入框（部分版本有独立标题框，限制 30 字）
+    """Fill Douyin title (<=30 chars), caption text, and #hashtags."""
     title_selectors = [
         'input[placeholder*="填写作品标题"]',
         'input[placeholder*="好的作品标题"]',
@@ -166,7 +327,6 @@ def fill_caption_and_hashtags(page: Page, title: str, caption: str, hashtags: Li
         except Exception:
             continue
 
-    # 2. 填写正文与话题标签（Draft.js / ProseMirror / contenteditable 区域）
     editor_selectors = [
         '.zone-container[contenteditable="true"]',
         'div[data-placeholder*="作品简介"]',
@@ -184,7 +344,7 @@ def fill_caption_and_hashtags(page: Page, title: str, caption: str, hashtags: Li
             continue
 
     if editor is None:
-        print("⚠️ 未自动定位到简介输入框（可能是抖音后台改版），请在浏览器中手动粘贴文案。")
+        print("⚠️ 未自动定位到简介输入框（后台 DOM 可能改版），请在浏览器中手动粘贴文案。")
         return
 
     editor.click()
@@ -192,26 +352,72 @@ def fill_caption_and_hashtags(page: Page, title: str, caption: str, hashtags: Li
     page.keyboard.insert_text(caption.strip() + " ")
     time.sleep(0.4)
 
-    for tag in hashtags[:5]:  # 抖音建议精选 3~5 个垂直话题
+    for tag in hashtags[:5]:
         clean_tag = tag.lstrip("#").strip()
         if not clean_tag:
             continue
         page.keyboard.type(f"#{clean_tag}", delay=45)
         time.sleep(0.8)
-        # 按空格/回车确认话题气泡
         page.keyboard.press("Space")
-        time.sleep(0.4)
+        time.sleep(0.35)
     print(f"🏷️ 已填入简介与 {min(5, len(hashtags))} 个话题标签。")
+
+
+def try_upload_cover(page: Page, cover_path: Path) -> bool:
+    """Attempt to upload the 9:16 vertical cover image (cover.jpg)."""
+    if not cover_path.exists():
+        return False
+    print(f"🖼️ 正在尝试自动上传竖屏封面: {cover_path.name}")
+    try:
+        # 1. 打开封面设置弹窗
+        opened = False
+        for sel in ["text=选择封面", "text=设置竖封面", "text=编辑封面", "text=上传封面"]:
+            loc = page.locator(sel).first
+            if loc.is_visible(timeout=2000):
+                loc.click()
+                opened = True
+                time.sleep(1.2)
+                break
+        if not opened:
+            print("ℹ️ 未找到「选择封面」入口，可在发布页手动上传封面。")
+            return False
+
+        # 2. 切到“上传封面”标签（如存在）
+        try:
+            tab = page.locator("text=上传封面").first
+            if tab.is_visible(timeout=2000):
+                tab.click()
+                time.sleep(0.8)
+        except Exception:
+            pass
+
+        # 3. 定位图片 file input 并上传
+        img_input = page.locator('input[type="file"][accept*="image"]').last
+        img_input.set_input_files(str(cover_path))
+        time.sleep(2.5)
+
+        # 4. 点击弹窗“完成 / 确认”
+        for done_sel in ["button:has-text('完成')", "button:has-text('确定')", "button:has-text('确认')"]:
+            btn = page.locator(done_sel).last
+            if btn.is_visible(timeout=2500):
+                btn.click()
+                time.sleep(1.0)
+                print("✅ 已自动上传并应用自定义封面！")
+                return True
+
+        print("ℹ️ 封面图已选择，如弹窗未自动关闭请手动点击「完成」。")
+        return True
+    except Exception as exc:
+        print(f"⚠️ 自动上传封面跳过（{exc}），你可以在浏览器中手动上传: {cover_path}")
+        return False
 
 
 def try_declare_aigc(page: Page) -> bool:
     """Attempt to toggle Douyin's mandatory '内容由AI生成' disclosure switch."""
     print("🤖 正在查找「作品声明 / 内容由AI生成」合规选项...")
-    # 先滚动页面以便下方声明区进入视图
     page.mouse.wheel(0, 900)
     time.sleep(0.8)
 
-    # 第一步：有些版本需先点击“添加声明”或“自主声明”
     for trigger in ["text=自主声明", "text=添加声明", "text=作品声明"]:
         try:
             loc = page.locator(trigger).first
@@ -222,24 +428,22 @@ def try_declare_aigc(page: Page) -> bool:
         except Exception:
             continue
 
-    # 第二步：勾选“内容由AI生成” / “疑似AI生成” / “AI生成”
     for label in ["text=内容由AI生成", "text=AI生成", "text=由AI生成"]:
         try:
             loc = page.locator(label).first
             if loc.is_visible(timeout=2000):
                 loc.click()
                 time.sleep(0.5)
-                print("✅ 已尝试勾选「内容由AI生成」合规声明（发布前请再次肉眼确认）。")
+                print("✅ 已尝试勾选「内容由AI生成」合规声明（发布前请肉眼复核）。")
                 return True
         except Exception:
             continue
 
-    print("⚠️ 未能自动匹配到「内容由AI生成」按钮（后台 UI 可能已更新），请务必在发布前手动勾选！")
+    print("⚠️ 未能自动匹配到「内容由AI生成」开关（后台 UI 可能更新），请务必在发布前手动勾选！")
     return False
 
 
 def try_set_schedule(page: Page, schedule_str: str) -> bool:
-    """Select Douyin's built-in scheduled publishing (定时发布)."""
     try:
         dt = datetime.strptime(schedule_str.strip(), "%Y-%m-%d %H:%M")
     except ValueError:
@@ -248,8 +452,7 @@ def try_set_schedule(page: Page, schedule_str: str) -> bool:
 
     formatted = dt.strftime("%Y-%m-%d %H:%M")
     try:
-        sched_radio = page.locator("text=定时发布").first
-        sched_radio.click(timeout=3000)
+        page.locator("text=定时发布").first.click(timeout=3000)
         time.sleep(0.6)
         dt_input = page.locator('input[placeholder*="日期和时间"], input[placeholder*="发布时间"]').first
         dt_input.click(timeout=3000)
@@ -264,62 +467,60 @@ def try_set_schedule(page: Page, schedule_str: str) -> bool:
         return False
 
 
-def do_upload(
+def upload_bundle(
     bundle_dir: Path,
-    profile_dir: Path,
-    channel: str,
-    draft_mode: bool,
-    schedule_str: str,
-    auto_confirm: bool,
+    account: str = "default",
+    profile_dir: str = "",
+    channel: str = "",
+    cdp_url: str = "",
+    draft_mode: bool = True,
+    schedule_str: str = "",
+    upload_cover: bool = True,
+    auto_confirm: bool = False,
+    non_interactive: bool = False,
 ) -> int:
+    bundle_dir = bundle_dir.expanduser().resolve()
     meta_path = bundle_dir / "meta.json"
     if not meta_path.exists():
-        print(f"❌ 找不到 {meta_path}，请先运行 run_pipeline.py 生成成品包。")
+        print(f"❌ 找不到 {meta_path}，请先运行 run_pipeline.py 生成成品包（或指定 demos/sorting_battle）。")
         return 1
 
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     video_path = (bundle_dir / meta["video_file"]).resolve()
-    cover_path = (bundle_dir / meta["cover_file"]).resolve()
+    cover_path = (bundle_dir / meta.get("cover_file", "cover.jpg")).resolve()
     if not video_path.exists():
         print(f"❌ 找不到视频文件: {video_path}")
         return 1
 
-    print("=" * 60)
-    print(f"🎬 准备上传抖音成品包: {bundle_dir}")
-    print(f"   视频: {video_path.name} ({meta.get('duration_seconds')}s, {meta.get('resolution')})")
-    print(f"   封面: {cover_path.name}")
-    print(f"   AI声明: {'是（必填）' if meta.get('aigc_declared', True) else '否'}")
-    print("=" * 60)
+    pdir = resolve_profile_dir(account, profile_dir)
+    print("=" * 62)
+    print(f"🎬 准备上传抖音成品包: {bundle_dir.name}")
+    print(f"   账号标识: {account}")
+    print(f"   视频文件: {video_path.name} ({meta.get('duration_seconds')}s, {meta.get('resolution')})")
+    print(f"   封面文件: {cover_path.name if cover_path.exists() else '无'}")
+    print(f"   AI 声明 : {'是（法规必填）' if meta.get('aigc_declared', True) else '否'}")
+    print("=" * 62)
 
     with sync_playwright() as p:
-        context, page = launch_persistent_browser(p, profile_dir, channel)
+        context, page, should_close = open_browser(p, pdir, channel=channel, cdp_url=cdp_url)
         try:
             page.goto(CREATOR_UPLOAD_URL, wait_until="domcontentloaded", timeout=60000)
             time.sleep(2.5)
 
-            if not is_logged_in(page):
-                print("⚠️ 登录态已失效或尚未登录。")
-                wait_for_manual_login(page)
+            if not is_logged_in(context, page):
+                print("⚠️ 当前尚未登录或登录态已过期。")
+                wait_for_manual_login(context, page)
                 page.goto(CREATOR_UPLOAD_URL, wait_until="domcontentloaded", timeout=60000)
-                time.sleep(2)
+                time.sleep(2.5)
 
-            # 1. 上传视频文件
+            # 1. 选择并上传视频
             print("⬆️ 正在选择并上传视频文件...")
             file_input = page.locator('input[type="file"][accept*="video"], input[type="file"]').first
             file_input.set_input_files(str(video_path))
 
-            # 2. 等待跳转到发布信息编辑页（最多等待 120s；若触发验证码则由用户手动处理）
-            print("⏳ 等待抖音后台上传与转码进入编辑页面...")
-            try:
-                page.wait_for_selector(
-                    'div[contenteditable="true"], text=重新上传, text=作品标题, text=发布设置',
-                    timeout=120000,
-                )
-            except PlaywrightTimeoutError:
-                print("⚠️ 等待编辑页超时（可能触发了风控验证或网络较慢）。请在浏览器中确认页面状态后按回车继续...")
-                input("按 Enter 继续...")
-
-            time.sleep(2.0)
+            # 2. 等待上传与转码完成
+            wait_for_upload_finished(page, timeout_sec=180)
+            time.sleep(1.5)
 
             # 3. 填入标题、正文与话题标签
             fill_caption_and_hashtags(
@@ -329,60 +530,98 @@ def do_upload(
                 hashtags=meta.get("hashtags", []),
             )
 
-            # 4. 尝试勾选「内容由AI生成」
+            # 4. 上传 9:16 封面图
+            if upload_cover and cover_path.exists():
+                try_upload_cover(page, cover_path)
+
+            # 5. 尝试勾选「内容由AI生成」
             if meta.get("aigc_declared", True):
                 try_declare_aigc(page)
 
-            # 5. 如指定了定时发布，填写定时时间
+            # 6. 如指定定时发布，填入时间
             if schedule_str:
                 try_set_schedule(page, schedule_str)
 
-            # 6. 最终动作：默认安全停留在浏览器由人工确认
-            print("\n" + "=" * 60)
-            print("👀 所有可自动化的表单项已处理完毕！请你在打开的浏览器里做最后 10 秒核验：")
-            print(f"   1) 如需自定义封面，可点击「选择封面」上传: {cover_path}")
+            print("\n" + "=" * 62)
+            print("👀 所有可自动化的表单项已填好！请在打开的浏览器中做最后 10 秒核验：")
+            print("   1) 确认视频画面正常、封面已生效")
             print("   2) 确认已勾选「内容由AI生成」声明")
-            print("   3) 检查视频预览、标题、话题与发布时间无误")
-            print("=" * 60)
+            print("   3) 确认标题、话题、发布时间无误")
+            print("=" * 62)
 
             if draft_mode and auto_confirm:
-                try:
-                    page.locator("button:has-text('暂存离开'), button:has-text('存草稿')").first.click(timeout=4000)
-                    print("💾 已点击保存草稿。")
-                    time.sleep(3)
-                except Exception:
-                    print("⚠️ 未找到自动存草稿按钮，请在浏览器中手动点击「暂存离开 / 存草稿」。")
-                    input("操作完成后按 Enter 关闭浏览器...")
+                clicked = False
+                for sel in ["button:has-text('暂存离开')", "button:has-text('存草稿')"]:
+                    try:
+                        loc = page.locator(sel).first
+                        if loc.is_visible(timeout=2500):
+                            loc.click()
+                            clicked = True
+                            print("💾 已自动点击保存草稿！")
+                            time.sleep(3)
+                            break
+                    except Exception:
+                        continue
+                if not clicked:
+                    print("⚠️ 未自动匹配到存草稿按钮，请在浏览器中手动点击。")
             elif auto_confirm and not draft_mode:
                 try:
                     page.locator("button:has-text('发布')").last.click(timeout=5000)
-                    print("🚀 已点击发布！请观察浏览器是否弹出二次验证，确认发布成功后再关闭。")
-                    input("确认页面提示发布成功后，按 Enter 关闭浏览器...")
+                    print("🚀 已点击发布！请观察浏览器是否弹出短信二次验证，确认发布成功后再关闭窗口。")
                 except Exception as exc:
-                    print(f"⚠️ 自动点击发布失败（{exc}），请手动点击发布。")
-                    input("手动发布完成后按 Enter 关闭浏览器...")
-            else:
-                print("✋ 当前为安全人工确认模式（未传 --auto-confirm）。")
-                print("   请在浏览器中手动点击「存草稿」或「发布」，完成后回到终端按 Enter 关闭浏览器。")
-                input("\n确认完成后按 Enter 退出...")
+                    print(f"⚠️ 自动点击发布失败（{exc}），请在浏览器中手动点击发布。")
 
+            # 保持浏览器打开，直到用户手动关窗或按回车
+            if non_interactive:
+                print("🖥️ 浏览器将保持打开，供你预览并手动点击「存草稿 / 发布」；关闭浏览器窗口后任务自动结束。")
+                try:
+                    page.wait_for_event("close", timeout=0)
+                except Exception:
+                    pass
+            else:
+                print("✋ 请在浏览器中确认完成（点「存草稿」或「发布」），完成后回到终端按 Enter 关闭浏览器...")
+                try:
+                    input()
+                except EOFError:
+                    pass
         finally:
-            context.close()
+            if should_close:
+                try:
+                    context.close()
+                except Exception:
+                    pass
     return 0
 
 
-def main() -> int:
-    args = parse_args()
-    profile_dir = Path(args.profile_dir).expanduser().resolve()
+def main(argv: Optional[List[str]] = None) -> int:
+    args = parse_args(argv)
     if args.login:
-        return do_login(profile_dir=profile_dir, channel=args.chrome_channel)
-    return do_upload(
-        bundle_dir=Path(args.upload).expanduser().resolve(),
-        profile_dir=profile_dir,
+        return do_login(
+            account=args.account,
+            profile_dir=args.profile_dir,
+            channel=args.chrome_channel,
+            cdp_url=args.cdp_url,
+        )
+    if args.check:
+        ok = check_login_status(
+            account=args.account,
+            profile_dir=args.profile_dir,
+            channel=args.chrome_channel,
+            cdp_url=args.cdp_url,
+        )
+        return 0 if ok else 2
+
+    return upload_bundle(
+        bundle_dir=Path(args.upload),
+        account=args.account,
+        profile_dir=args.profile_dir,
         channel=args.chrome_channel,
+        cdp_url=args.cdp_url,
         draft_mode=args.draft or (not args.auto_confirm and not args.schedule),
         schedule_str=args.schedule,
+        upload_cover=not args.no_cover,
         auto_confirm=args.auto_confirm,
+        non_interactive=args.non_interactive,
     )
 
 

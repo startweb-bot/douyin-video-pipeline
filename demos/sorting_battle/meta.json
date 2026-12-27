@@ -1,0 +1,23 @@
+{
+  "slug": "sorting_battle",
+  "title": "同样排1万条数据，冒泡排序和快速排序差距有多离谱？",
+  "caption": "写代码千万别乱选算法！同样排10000条数据，一个只要12毫秒，另一个直接卡到怀疑人生。AI辅助可视化制作",
+  "hashtags": [
+    "算法可视化",
+    "程序员日常",
+    "Python",
+    "数据结构与算法",
+    "硬核科普"
+  ],
+  "video_file": "video.mp4",
+  "cover_file": "cover.jpg",
+  "srt_file": "subtitles.srt",
+  "resolution": "1080x1920",
+  "aspect_ratio": "9:16",
+  "duration_seconds": 53.78,
+  "aigc_declared": true,
+  "tts_engines_used": [
+    "edge-tts"
+  ],
+  "generated_at_utc": "2026-12-27T02:50:51.048640+00:00"
+}

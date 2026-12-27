@@ -7,12 +7,13 @@ __pycache__/
 venv/
 .env
 
-# Generated videos & temporary build artifacts
+# Generated videos & temporary build artifacts (keep demos/ tracked for immediate upload test)
 output/
 _tmp/
 
 # Local Douyin browser session / cookies (NEVER commit!)
 uploader/.browser_profile/
+uploader/.profiles/
 uploader/cookies/
 
 # OS / IDE

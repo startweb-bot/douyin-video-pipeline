@@ -1,0 +1,23 @@
+{
+  "slug": "coin_flip_illusion",
+  "title": "连出5次反面后，第6次正面的概率真的是90%吗？",
+  "caption": "赌徒谬误为什么让无数人上头？用Python跑10000次抛硬币模拟，30秒看穿直觉陷阱！AI辅助可视化制作",
+  "hashtags": [
+    "概率论",
+    "Python模拟",
+    "数据可视化",
+    "反直觉",
+    "涨知识"
+  ],
+  "video_file": "video.mp4",
+  "cover_file": "cover.jpg",
+  "srt_file": "subtitles.srt",
+  "resolution": "1080x1920",
+  "aspect_ratio": "9:16",
+  "duration_seconds": 39.56,
+  "aigc_declared": true,
+  "tts_engines_used": [
+    "edge-tts"
+  ],
+  "generated_at_utc": "2026-12-27T03:05:48.889850+00:00"
+}
