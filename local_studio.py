@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import urllib.parse
+import urllib.request
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -414,8 +415,6 @@ class StudioHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/cdp_status":
-            import urllib.request
-
             alive = False
             try:
                 with urllib.request.urlopen("http://127.0.0.1:9222/json/version", timeout=0.8) as resp:
