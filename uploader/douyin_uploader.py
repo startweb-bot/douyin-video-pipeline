@@ -164,52 +164,74 @@ def open_browser(
     return context, page, True
 
 
-def has_douyin_auth_cookie(context: BrowserContext) -> bool:
+UNAUTH_INDICATORS = [
+    "text=扫码登录",
+    "text=验证码登录",
+    "text=手机号登录",
+    "text=立即登录",
+    "text=我是创作者",
+    "text=登录/注册",
+]
+
+
+def get_found_auth_cookies(context: BrowserContext) -> List[str]:
     try:
         cookies = context.cookies(["https://creator.douyin.com", "https://www.douyin.com"])
     except Exception:
         cookies = context.cookies()
-    names = {c.get("name", "") for c in cookies if c.get("value")}
-    return bool(names & DOUYIN_AUTH_COOKIE_NAMES)
+    found = sorted(
+        {
+            c.get("name", "")
+            for c in cookies
+            if c.get("name") in DOUYIN_AUTH_COOKIE_NAMES and c.get("value")
+        }
+    )
+    return found
 
 
-def is_logged_in(context: BrowserContext, page: Page) -> bool:
-    url = page.url or ""
-    if "login" in url.lower():
-        return False
-    # 1. Cookie 判定（SPA 页面下最稳）
-    if has_douyin_auth_cookie(context) and "creator.douyin.com" in url:
-        # 排除明显停留在未登录首页的情况
+def has_unauth_prompt(page: Page) -> bool:
+    for sel in UNAUTH_INDICATORS:
         try:
-            if page.locator("text=立即登录, text=我是创作者").first.is_visible(timeout=800):
-                return False
-        except Exception:
-            pass
-        return True
-    # 2. 创作者后台典型 DOM 兜底
-    for selector in [
-        "text=发布作品",
-        "text=高清发布",
-        "text=作品管理",
-        "text=内容管理",
-        "text=数据中心",
-    ]:
-        try:
-            if page.locator(selector).first.is_visible(timeout=1000):
+            if page.locator(sel).first.is_visible(timeout=400):
                 return True
         except Exception:
             continue
     return False
 
 
+def is_logged_in(context: BrowserContext, page: Page) -> bool:
+    """Strict login check: requires real Douyin session cookies, logged-in creator-micro URL,
+    and absence of login/QR prompts (prevents false positives on the public landing page)."""
+    url = (page.url or "").lower()
+    if not url or "login" in url or "passport" in url:
+        return False
+
+    # 1. If any login / QR / landing-page entry button is visible -> NOT logged in
+    if has_unauth_prompt(page):
+        return False
+
+    # 2. Must hold real Douyin auth cookies (sessionid / sessionid_ss / sid_tt)
+    auth_cookies = get_found_auth_cookies(context)
+    if not auth_cookies:
+        return False
+
+    # 3. Must actually be inside the authenticated creator-micro workspace
+    if "/creator-micro/" in url:
+        return True
+
+    return False
+
+
 def wait_for_manual_login(context: BrowserContext, page: Page, timeout_sec: int = 300) -> None:
-    print("\n🔐 请在弹出的浏览器窗口中完成抖音创作者中心登录（推荐用抖音 App 扫码）。")
-    print("   提示：如遇「二维码异常」，建议改用本机真实 Chrome + --cdp-url 模式登录。")
-    print("   登录成功后，脚本会自动检测 Cookie 并继续...\n")
+    print("\n🔐 请在弹出的浏览器窗口中完成抖音创作者中心登录（点击「我是创作者」或直接扫码登录）。", flush=True)
+    print("   提示：如遇「二维码异常」，建议改用本机真实 Chrome + --cdp-url 模式登录。", flush=True)
+    print("   登录成功后进入创作者后台（URL 包含 /creator-micro/），脚本会自动保存并结束...\n", flush=True)
     deadline = time.time() + timeout_sec
     while time.time() < deadline:
         if is_logged_in(context, page):
-            print("✅ 已检测到登录成功！登录态已自动持久化到本机目录。")
+            cookies = get_found_auth_cookies(context)
+            print(f"✅ 已检测到真实登录成功！（URL: {page.url}, Cookies: {', '.join(cookies)}）", flush=True)
+            print("   登录态已自动持久化到本机浏览器目录。", flush=True)
             return
         time.sleep(2)
     raise TimeoutError("等待登录超时（5 分钟），请重新运行 --login。")
@@ -218,18 +240,21 @@ def wait_for_manual_login(context: BrowserContext, page: Page, timeout_sec: int 
 def check_login_status(account: str = "default", profile_dir: str = "", channel: str = "", cdp_url: str = "") -> bool:
     pdir = resolve_profile_dir(account, profile_dir)
     if not cdp_url and not pdir.exists():
-        print(f"ℹ️ 账号 '{account}' 尚未初始化本机登录目录，请先运行 --login。")
+        print(f"ℹ️ 账号 '{account}' 尚未初始化本机登录目录，请先点击「1. 扫码登录抖音」。", flush=True)
         return False
     with sync_playwright() as p:
         context, page, should_close = open_browser(p, pdir, channel=channel, cdp_url=cdp_url)
         try:
             page.goto(CREATOR_UPLOAD_URL, wait_until="domcontentloaded", timeout=60000)
-            time.sleep(3.0)
+            time.sleep(3.5)
             ok = is_logged_in(context, page)
+            cookies = get_found_auth_cookies(context)
+            print(f"🔎 当前页面: {page.url}", flush=True)
+            print(f"🔎 认证 Cookie: {', '.join(cookies) if cookies else '无'}", flush=True)
             if ok:
-                print(f"✅ 账号 '{account}' 登录态有效，可直接上传视频！")
+                print(f"✅ 账号 '{account}' 登录态有效，可直接上传视频！", flush=True)
             else:
-                print(f"⚠️ 账号 '{account}' 登录态已失效或未登录，请重新运行 --login。")
+                print(f"⚠️ 账号 '{account}' 尚未登录或登录态已失效，请点击「1. 扫码登录抖音」。", flush=True)
             return ok
         finally:
             if should_close:
@@ -243,18 +268,22 @@ def do_login(account: str = "default", profile_dir: str = "", channel: str = "",
     with sync_playwright() as p:
         context, page, should_close = open_browser(p, pdir, channel=channel, cdp_url=cdp_url)
         try:
-            page.goto(CREATOR_HOME_URL, wait_until="domcontentloaded", timeout=60000)
-            time.sleep(2.5)
+            # 直接访问创作者工作台，未登录时会自动跳转到登录页/首页
+            page.goto("https://creator.douyin.com/creator-micro/home", wait_until="domcontentloaded", timeout=60000)
+            time.sleep(3.0)
             if is_logged_in(context, page):
-                print(f"✅ 账号 '{account}' 已处于登录状态，无需重复登录。")
+                print(f"✅ 账号 '{account}' 已处于有效登录状态（URL: {page.url}），无需重复登录。", flush=True)
             else:
-                # 尝试帮用户点开首页的“我是创作者”入口（如果存在）
-                try:
-                    btn = page.locator("text=我是创作者, text=立即登录").first
-                    if btn.is_visible(timeout=2000):
-                        btn.click()
-                except Exception:
-                    pass
+                # 若落在首页，尝试自动帮用户点开「我是创作者 / 立即登录」弹出扫码框
+                for sel in ["text=我是创作者", "text=立即登录"]:
+                    try:
+                        btn = page.locator(sel).first
+                        if btn.is_visible(timeout=1500):
+                            btn.click()
+                            time.sleep(1.0)
+                            break
+                    except Exception:
+                        continue
                 wait_for_manual_login(context, page)
             time.sleep(2.0)
         finally:

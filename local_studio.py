@@ -94,6 +94,10 @@ def start_background_job(name: str, cmd: List[str]) -> bool:
 
     def _worker() -> None:
         try:
+            import os
+
+            env = dict(os.environ)
+            env["PYTHONUNBUFFERED"] = "1"
             proc = subprocess.Popen(
                 cmd,
                 cwd=str(ROOT_DIR),
@@ -103,6 +107,7 @@ def start_background_job(name: str, cmd: List[str]) -> bool:
                 encoding="utf-8",
                 errors="replace",
                 bufsize=1,
+                env=env,
             )
             assert proc.stdout is not None
             for line in proc.stdout:
