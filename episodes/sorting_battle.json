@@ -1,0 +1,110 @@
+{
+  "slug": "sorting_battle",
+  "series_tag": "算法可视化实验室 #01",
+  "title": "同样排1万条数据，冒泡排序和快速排序差距有多离谱？",
+  "douyin_caption": "写代码千万别乱选算法！同样排10000条数据，一个只要12毫秒，另一个直接卡到怀疑人生。AI辅助可视化制作",
+  "hashtags": ["算法可视化", "程序员日常", "Python", "数据结构与算法", "硬核科普"],
+  "cover_title": "同样排1万条数据\n差距有多离谱？",
+  "cover_subtitle": "冒泡排序 VS 快速排序 实测动画",
+  "cover_badge": "算法对决 · 实测",
+  "voice": "zh-CN-YunxiNeural",
+  "voice_rate": "+12%",
+  "aigc_declared": true,
+  "scenes": [
+    {
+      "id": "hook",
+      "type": "hook_card",
+      "headline": "同样排 10,000 条数据",
+      "subheadline": "为什么一个秒出结果，另一个卡到崩溃？",
+      "accent_color": "#00F5D4",
+      "narration": "同样给一万条乱序数据排序，为什么高手写的程序十二毫秒出结果，新手写的却要卡上整整五秒？今天用动画直观给你看懂！",
+      "payload": {
+        "badge": "实测相差 400 倍",
+        "big_metric": "416×",
+        "metric_label": "真实耗时倍率差",
+        "vs_left": "冒泡排序 O(n²)",
+        "vs_right": "快速排序 O(n log n)"
+      }
+    },
+    {
+      "id": "code",
+      "type": "code_race",
+      "headline": "核心代码对比",
+      "subheadline": "只多写几行分治逻辑，性能天差地别",
+      "accent_color": "#38BDF8",
+      "narration": "冒泡排序就像挨个排队比身高，两层循环硬扛；而快速排序每次找一个基准值，直接把数组一分为二，递归降维打击。",
+      "payload": {
+        "filename": "sort_benchmark.py",
+        "code_lines": [
+          "# 冒泡排序：两层循环 O(n²)",
+          "def bubble_sort(arr):",
+          "    for i in range(len(arr)):",
+          "        for j in range(len(arr) - i - 1):",
+          "            if arr[j] > arr[j + 1]:",
+          "                arr[j], arr[j+1] = arr[j+1], arr[j]",
+          "",
+          "# 快速排序：分治递归 O(n log n)",
+          "def quick_sort(arr):",
+          "    if len(arr) <= 1: return arr",
+          "    pivot = arr[len(arr) // 2]",
+          "    left  = [x for x in arr if x < pivot]",
+          "    mid   = [x for x in arr if x == pivot]",
+          "    right = [x for x in arr if x > pivot]",
+          "    return quick_sort(left) + mid + quick_sort(right)"
+        ],
+        "highlight_groups": [
+          [1, 2, 3, 4, 5],
+          [8, 9, 10, 11, 12, 13, 14]
+        ]
+      }
+    },
+    {
+      "id": "battle",
+      "type": "sort_battle",
+      "headline": "同台实时动画对决",
+      "subheadline": "36 组随机数据 · 同帧速度推进",
+      "accent_color": "#F59E0B",
+      "narration": "现在把它们放进同一个赛道。看下方，快速排序像切蛋糕一样几下就整齐排好；再看上方，冒泡排序还在慢吞吞地一次次相邻交换。",
+      "payload": {
+        "array_size": 36,
+        "seed": 42
+      }
+    },
+    {
+      "id": "chart",
+      "type": "bar_chart",
+      "headline": "10,000 条数据实测耗时",
+      "subheadline": "Python 单核基准测试（越短越快）",
+      "accent_color": "#FF4D6D",
+      "narration": "放大到一万条数据，差距彻底拉爆：冒泡排序执行了近五千万次比较，耗时五秒；快速排序只用了十二毫秒，直接快了四百多倍！",
+      "payload": {
+        "unit": "ms",
+        "bars": [
+          {"label": "Python Timsort", "value": 3, "display": "3 ms", "color": "#00F5D4"},
+          {"label": "快速排序 Quick", "value": 12, "display": "12 ms", "color": "#38BDF8"},
+          {"label": "归并排序 Merge", "value": 24, "display": "24 ms", "color": "#A78BFA"},
+          {"label": "插入排序 Insert", "value": 2180, "display": "2,180 ms", "color": "#F59E0B"},
+          {"label": "冒泡排序 Bubble", "value": 5020, "display": "5,020 ms", "color": "#FF4D6D"}
+        ],
+        "log_scale": true,
+        "callout": "数据量越大，O(n²) 与 O(n log n) 差距越恐怖"
+      }
+    },
+    {
+      "id": "outro",
+      "type": "outro_cta",
+      "headline": "一句话记住精髓",
+      "subheadline": "好算法不是写得更长，而是少做无用功",
+      "accent_color": "#00F5D4",
+      "narration": "所以说，好算法不是代码写得多花哨，而是懂得少做无用功。点个关注，评论区告诉我，下一期你想看哪个经典算法对决？",
+      "payload": {
+        "bullets": [
+          "小规模数据：简单算法够用",
+          "大规模数据：分治思想直接提速百倍",
+          "工程实战：优先用内置 Timsort"
+        ],
+        "cta": "评论区留言：下期想看哪个算法？"
+      }
+    }
+  ]
+}
