@@ -42,8 +42,6 @@ CREATOR_HOME_URL = "https://creator.douyin.com/"
 CREATOR_UPLOAD_URL = "https://creator.douyin.com/creator-micro/content/upload"
 PROFILES_ROOT = Path(__file__).resolve().parent / ".profiles"
 
-DOUYIN_AUTH_COOKIE_NAMES = {"sessionid", "sessionid_ss", "sid_tt", "sid_guard"}
-
 
 def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
@@ -164,6 +162,8 @@ def open_browser(
     return context, page, True
 
 
+DOUYIN_AUTH_COOKIE_NAMES = {"sessionid", "sessionid_ss"}
+
 UNAUTH_INDICATORS = [
     "text=扫码登录",
     "text=验证码登录",
@@ -171,7 +171,80 @@ UNAUTH_INDICATORS = [
     "text=立即登录",
     "text=我是创作者",
     "text=登录/注册",
+    "text=打开抖音",
+    "text=抖音扫码",
 ]
+
+
+def find_system_chrome() -> Optional[str]:
+    """Locate a genuine installed Chrome/Edge binary on macOS, Windows, or Linux."""
+    import shutil
+
+    candidates = [
+        # macOS
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        # Windows
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        # Linux
+        "/usr/bin/google-chrome",
+        "/usr/bin/chromium",
+        "/usr/bin/chromium-browser",
+    ]
+    for path in candidates:
+        if Path(path).exists():
+            return path
+    for cmd in ("google-chrome", "chromium", "chrome", "msedge"):
+        found = shutil.which(cmd)
+        if found:
+            return found
+    return None
+
+
+def launch_real_chrome(
+    port: int = 9222,
+    account: str = "default",
+    start_url: str = CREATOR_HOME_URL,
+) -> Tuple[bool, str]:
+    """Launch a genuine standalone Chrome with remote-debugging-port and an isolated
+    --user-data-dir so it never collides with an already-open Chrome session and works on Chrome 136+."""
+    import subprocess
+    import urllib.request
+
+    # If CDP port is already responding, reuse it directly
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=1.5) as resp:
+            if resp.status == 200:
+                return True, f"已检测到本机真实 Chrome 调试端口 http://127.0.0.1:{port} 正在运行，可直接登录或上传。"
+    except Exception:
+        pass
+
+    chrome_bin = find_system_chrome()
+    if not chrome_bin:
+        return False, "未在本机找到 Chrome / Edge 浏览器，请先安装 Google Chrome。"
+
+    safe_acc = "".join(c if c.isalnum() or c in "-_" else "_" for c in account.strip()) or "default"
+    data_dir = (Path(__file__).resolve().parent / ".real_chrome_profile" / safe_acc).resolve()
+    data_dir.mkdir(parents=True, exist_ok=True)
+
+    cmd = [
+        chrome_bin,
+        f"--remote-debugging-port={port}",
+        f"--user-data-dir={data_dir}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        start_url,
+    ]
+    subprocess.Popen(
+        cmd,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    return True, f"已启动独立真实 Chrome（端口 {port}，目录 {data_dir.name}）。请在弹出的 Chrome 中扫码登录抖音，登录完成后保持该窗口打开，再点击「上传到抖音」！ "
 
 
 def get_found_auth_cookies(context: BrowserContext) -> List[str]:
@@ -206,41 +279,38 @@ def is_logged_in(context: BrowserContext, page: Page) -> bool:
     if not url or "login" in url or "passport" in url:
         return False
 
-    # 1. If any login / QR / landing-page entry button is visible -> NOT logged in
     if has_unauth_prompt(page):
         return False
 
-    # 2. Must hold real Douyin auth cookies (sessionid / sessionid_ss / sid_tt)
     auth_cookies = get_found_auth_cookies(context)
     if not auth_cookies:
         return False
 
-    # 3. Must actually be inside the authenticated creator-micro workspace
     if "/creator-micro/" in url:
         return True
 
     return False
 
 
-def wait_for_manual_login(context: BrowserContext, page: Page, timeout_sec: int = 300) -> None:
-    print("\n🔐 请在弹出的浏览器窗口中完成抖音创作者中心登录（点击「我是创作者」或直接扫码登录）。", flush=True)
-    print("   提示：如遇「二维码异常」，建议改用本机真实 Chrome + --cdp-url 模式登录。", flush=True)
-    print("   登录成功后进入创作者后台（URL 包含 /creator-micro/），脚本会自动保存并结束...\n", flush=True)
+def wait_for_manual_login(context: BrowserContext, page: Page, timeout_sec: int = 600) -> None:
+    print("\n🔐 请在弹出的浏览器窗口中完成抖音创作者中心登录（用手机抖音 App 扫码或手机号验证码）。", flush=True)
+    print("   浏览器不会提前自动关闭，请放心扫码并等待进入创作者后台...\n", flush=True)
     deadline = time.time() + timeout_sec
     while time.time() < deadline:
+        if page.is_closed():
+            raise RuntimeError("浏览器窗口已被手动关闭。")
         if is_logged_in(context, page):
             cookies = get_found_auth_cookies(context)
             print(f"✅ 已检测到真实登录成功！（URL: {page.url}, Cookies: {', '.join(cookies)}）", flush=True)
-            print("   登录态已自动持久化到本机浏览器目录。", flush=True)
             return
         time.sleep(2)
-    raise TimeoutError("等待登录超时（5 分钟），请重新运行 --login。")
+    raise TimeoutError("等待登录超时（10 分钟），请重新操作。")
 
 
 def check_login_status(account: str = "default", profile_dir: str = "", channel: str = "", cdp_url: str = "") -> bool:
     pdir = resolve_profile_dir(account, profile_dir)
     if not cdp_url and not pdir.exists():
-        print(f"ℹ️ 账号 '{account}' 尚未初始化本机登录目录，请先点击「1. 扫码登录抖音」。", flush=True)
+        print(f"ℹ️ 账号 '{account}' 尚未初始化本机登录目录，请先点击「1. 打开真实 Chrome 扫码登录」。", flush=True)
         return False
     with sync_playwright() as p:
         context, page, should_close = open_browser(p, pdir, channel=channel, cdp_url=cdp_url)
@@ -254,7 +324,7 @@ def check_login_status(account: str = "default", profile_dir: str = "", channel:
             if ok:
                 print(f"✅ 账号 '{account}' 登录态有效，可直接上传视频！", flush=True)
             else:
-                print(f"⚠️ 账号 '{account}' 尚未登录或登录态已失效，请点击「1. 扫码登录抖音」。", flush=True)
+                print(f"⚠️ 账号 '{account}' 尚未登录或登录态已失效，请在打开的 Chrome 中扫码登录。", flush=True)
             return ok
         finally:
             if should_close:
@@ -268,27 +338,30 @@ def do_login(account: str = "default", profile_dir: str = "", channel: str = "",
     with sync_playwright() as p:
         context, page, should_close = open_browser(p, pdir, channel=channel, cdp_url=cdp_url)
         try:
-            # 直接访问创作者工作台，未登录时会自动跳转到登录页/首页
-            page.goto("https://creator.douyin.com/creator-micro/home", wait_until="domcontentloaded", timeout=60000)
-            time.sleep(3.0)
-            if is_logged_in(context, page):
-                print(f"✅ 账号 '{account}' 已处于有效登录状态（URL: {page.url}），无需重复登录。", flush=True)
-            else:
-                # 若落在首页，尝试自动帮用户点开「我是创作者 / 立即登录」弹出扫码框
-                for sel in ["text=我是创作者", "text=立即登录"]:
-                    try:
-                        btn = page.locator(sel).first
-                        if btn.is_visible(timeout=1500):
-                            btn.click()
-                            time.sleep(1.0)
-                            break
-                    except Exception:
-                        continue
-                wait_for_manual_login(context, page)
-            time.sleep(2.0)
+            page.goto(CREATOR_HOME_URL, wait_until="domcontentloaded", timeout=60000)
+            time.sleep(2.5)
+            for sel in ["text=我是创作者", "text=立即登录"]:
+                try:
+                    btn = page.locator(sel).first
+                    if btn.is_visible(timeout=1500):
+                        btn.click()
+                        break
+                except Exception:
+                    continue
+            print("\n🔐 浏览器窗口已打开并保持等待，绝不会提前自动关闭！", flush=True)
+            print("   请用抖音 App 扫码登录；看到自己的创作者后台头像后，直接关闭浏览器窗口即可保存登录态。", flush=True)
+            # Keep open until user closes the browser window (guaranteed never to vanish mid-scan)
+            try:
+                page.wait_for_event("close", timeout=0)
+            except Exception:
+                pass
+            print("✅ 登录窗口已关闭，会话已保存到本机目录。", flush=True)
         finally:
             if should_close:
-                context.close()
+                try:
+                    context.close()
+                except Exception:
+                    pass
     return 0
 
 

@@ -14,6 +14,7 @@ _tmp/
 # Local Douyin browser session / cookies (NEVER commit!)
 uploader/.browser_profile/
 uploader/.profiles/
+uploader/.real_chrome_profile/
 uploader/cookies/
 
 # OS / IDE

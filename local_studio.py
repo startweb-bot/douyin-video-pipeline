@@ -172,16 +172,16 @@ STUDIO_HTML = """<!doctype html>
 </head>
 <body>
 <header>
-  <h1>🎬 抖音 9:16 趣味动画工作室 <span class="pill">本机安全直连</span></h1>
+  <h1>🎬 抖音 9:16 趣味动画工作室 <span id="cdpBadge" class="pill">真实 Chrome 未启动</span></h1>
   <div class="toolbar">
-    <input id="account" value="default" style="width:110px" title="账号别名" placeholder="账号别名" />
-    <select id="channel" title="浏览器通道">
-      <option value="chrome">本机 Chrome（推荐）</option>
+    <input id="account" value="default" style="width:100px" title="账号别名" placeholder="账号别名" />
+    <button class="btn-primary" onclick="launchRealChrome()">🌐 1. 打开真实 Chrome 登录抖音</button>
+    <input id="cdpUrl" value="" style="width:195px" placeholder="CDP: http://127.0.0.1:9222" />
+    <select id="channel" title="备选浏览器通道">
+      <option value="chrome">本机 Chrome</option>
       <option value="msedge">本机 Edge</option>
       <option value="">Playwright Chromium</option>
     </select>
-    <input id="cdpUrl" value="" style="width:205px" placeholder="可选 CDP: http://127.0.0.1:9222" />
-    <button class="btn-secondary" onclick="runLogin()">1. 扫码登录抖音</button>
     <button class="btn-secondary" onclick="runCheck()">检查登录态</button>
   </div>
 </header>
@@ -208,12 +208,11 @@ STUDIO_HTML = """<!doctype html>
 
   <aside class="panel" style="height:fit-content;position:sticky;top:18px;">
     <h2>🖥️ 实时运行日志 <span id="jobStatus" class="pill">空闲</span></h2>
-    <div id="logs" class="logbox">点击左侧按钮即可开始生成或上传到抖音创作者后台...</div>
+    <div id="logs" class="logbox">点击右上角「🌐 1. 打开真实 Chrome 登录抖音」即可启动独立真实浏览器，绝不会提前自动关闭！</div>
     <div class="tip">
-      <b>安全上传建议：</b><br/>
-      1. 首次使用先点右上角 <b>「1. 扫码登录抖音」</b>，在弹出的 Chrome 中扫码登录一次。<br/>
-      2. 若扫码提示「二维码异常」，请先关闭所有 Chrome，再用调试端口启动你日常 Chrome 后，在上方填入 <code>http://127.0.0.1:9222</code>。<br/>
-      3. 点击「上传到抖音」后，会自动上传 MP4 + 封面 + 文案话题并尝试勾选 AI 声明，最后停留在发布页由你肉眼确认点击发布或存草稿。
+      <b>最稳 2 步上传流程（推荐）：</b><br/>
+      1. 点右上角 <b>「🌐 1. 打开真实 Chrome 登录抖音」</b>：会自动启动一个独立的真实 Chrome（不和你日常 Chrome 冲突，也不会自动关闭），你在里面安心用手机抖音 App 扫码登录并进入创作者后台。<br/>
+      2. 保持该 Chrome 窗口打开，回到这里点视频下方的 <b>「🚀 上传到抖音创作者后台」</b>，脚本会自动在这个真实 Chrome 里打开新标签页完成上传、填文案封面、勾选 AI 声明，停在发布页等你点发布或存草稿！
     </div>
   </aside>
 </main>
@@ -231,6 +230,32 @@ function getAuthOpts() {
     channel: document.getElementById('channel').value,
     cdp_url: document.getElementById('cdpUrl').value.trim()
   };
+}
+
+async function launchRealChrome() {
+  const res = await api('/api/launch_chrome', {account: document.getElementById('account').value.trim() || 'default', port: 9222});
+  if (res.ok) {
+    document.getElementById('cdpUrl').value = res.cdp_url;
+    document.getElementById('logs').textContent = '✅ ' + res.message;
+    pollCdp();
+  } else {
+    alert('❌ ' + res.error);
+  }
+}
+
+async function pollCdp() {
+  try {
+    const r = await api('/api/cdp_status');
+    const b = document.getElementById('cdpBadge');
+    if (r.alive) {
+      b.textContent = '🟢 真实 Chrome 已就绪 (9222)';
+      if (!document.getElementById('cdpUrl').value.trim()) {
+        document.getElementById('cdpUrl').value = r.cdp_url;
+      }
+    } else {
+      b.textContent = '⚪ 真实 Chrome 未启动';
+    }
+  } catch (e) {}
 }
 
 async function loadEpisodes() {
@@ -336,7 +361,9 @@ async function pollStatus() {
 
 loadEpisodes();
 loadBundles();
+pollCdp();
 setInterval(pollStatus, 1200);
+setInterval(pollCdp, 3000);
 </script>
 </body>
 </html>
@@ -386,6 +413,18 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json(dict(CURRENT_JOB))
             return
 
+        if path == "/api/cdp_status":
+            import urllib.request
+
+            alive = False
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:9222/json/version", timeout=0.8) as resp:
+                    alive = resp.status == 200
+            except Exception:
+                alive = False
+            self._send_json({"ok": True, "alive": alive, "cdp_url": "http://127.0.0.1:9222"})
+            return
+
         if path.startswith("/files/"):
             rel = urllib.parse.unquote(path[len("/files/") :])
             target = (ROOT_DIR / rel).resolve()
@@ -411,6 +450,17 @@ class StudioHandler(BaseHTTPRequestHandler):
         path = parsed.path
         data = self._read_json()
         py = sys.executable
+
+        if path == "/api/launch_chrome":
+            from uploader.douyin_uploader import launch_real_chrome
+
+            port = int(data.get("port", 9222))
+            ok, msg = launch_real_chrome(port=port, account=data.get("account", "default"))
+            if ok:
+                self._send_json({"ok": True, "cdp_url": f"http://127.0.0.1:{port}", "message": msg})
+            else:
+                self._send_json({"ok": False, "error": msg})
+            return
 
         if path == "/api/save_meta":
             bid = data.get("bundle_id", "")
