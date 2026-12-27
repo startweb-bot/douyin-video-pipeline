@@ -623,6 +623,7 @@ def upload_bundle(
             # 2. 等待上传与转码完成
             wait_for_upload_finished(page, timeout_sec=180)
             time.sleep(1.5)
+            print(f"🔎 上传后当前页面 URL: {page.url} (frames={len(page.frames)})", flush=True)
 
             # 3. 填入标题、正文与话题标签
             fill_caption_and_hashtags(
@@ -644,11 +645,19 @@ def upload_bundle(
             if schedule_str:
                 try_set_schedule(page, schedule_str)
 
+            # 保存一张当前发布页截图，方便排查抖音后台 DOM 改版
+            try:
+                dbg_png = Path(__file__).resolve().parent / "last_upload_debug.png"
+                page.screenshot(path=str(dbg_png), full_page=False)
+                print(f"📸 已保存发布页快照: {dbg_png.name}", flush=True)
+            except Exception:
+                pass
+
             print("\n" + "=" * 62)
-            print("👀 所有可自动化的表单项已填好！请在打开的浏览器中做最后 10 秒核验：")
+            print("👀 所有可自动化的表单项已处理完毕！请切换到刚才打开的 Chrome 标签页核验：")
             print("   1) 确认视频画面正常、封面已生效")
             print("   2) 确认已勾选「内容由AI生成」声明")
-            print("   3) 确认标题、话题、发布时间无误")
+            print("   3) 确认标题、话题、发布时间无误后，手动点击「存草稿」或「发布」")
             print("=" * 62)
 
             if draft_mode and auto_confirm:
@@ -673,9 +682,11 @@ def upload_bundle(
                 except Exception as exc:
                     print(f"⚠️ 自动点击发布失败（{exc}），请在浏览器中手动点击发布。")
 
-            # 保持浏览器打开，直到用户手动关窗或按回车
-            if non_interactive:
-                print("🖥️ 浏览器将保持打开，供你预览并手动点击「存草稿 / 发布」；关闭浏览器窗口后任务自动结束。")
+            # CDP 模式下真实 Chrome 独立运行，脚本直接结束释放任务锁，不关闭 Chrome 标签页！
+            if not should_close:
+                print("✅ 已把视频推送到你本机真实 Chrome 的抖音发布页！标签页会保持打开，你可以继续在 Studio 操作其他任务。", flush=True)
+            elif non_interactive:
+                print("🖥️ 浏览器将保持打开，供你预览并手动点击「存草稿 / 发布」；关闭浏览器窗口后任务自动结束。", flush=True)
                 try:
                     page.wait_for_event("close", timeout=0)
                 except Exception:

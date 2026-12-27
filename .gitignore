@@ -16,6 +16,7 @@ uploader/.browser_profile/
 uploader/.profiles/
 uploader/.real_chrome_profile/
 uploader/cookies/
+uploader/last_upload_debug.png
 
 # OS / IDE
 .DS_Store

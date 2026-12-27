@@ -32,6 +32,7 @@ BUNDLE_ROOTS = [ROOT_DIR / "demos", ROOT_DIR / "output"]
 
 # Global in-memory job runner state (single local user)
 JOB_LOCK = threading.Lock()
+CURRENT_PROC: Any = None
 CURRENT_JOB: Dict[str, Any] = {
     "running": False,
     "name": "",
@@ -39,6 +40,22 @@ CURRENT_JOB: Dict[str, Any] = {
     "exit_code": None,
     "logs": [],
 }
+
+
+def stop_current_job() -> bool:
+    global CURRENT_PROC
+    with JOB_LOCK:
+        proc = CURRENT_PROC
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+            CURRENT_JOB["logs"].append("🛑 已手动停止当前任务。")
+        CURRENT_PROC = None
+        CURRENT_JOB["running"] = False
+        CURRENT_JOB["status"] = "stopped"
+    return True
 
 
 def scan_bundles() -> List[Dict[str, Any]]:
@@ -94,6 +111,7 @@ def start_background_job(name: str, cmd: List[str]) -> bool:
         CURRENT_JOB["logs"] = [f"$ {' '.join(cmd)}"]
 
     def _worker() -> None:
+        global CURRENT_PROC
         try:
             import os
 
@@ -110,6 +128,8 @@ def start_background_job(name: str, cmd: List[str]) -> bool:
                 bufsize=1,
                 env=env,
             )
+            with JOB_LOCK:
+                CURRENT_PROC = proc
             assert proc.stdout is not None
             for line in proc.stdout:
                 with JOB_LOCK:
@@ -118,11 +138,13 @@ def start_background_job(name: str, cmd: List[str]) -> bool:
                         CURRENT_JOB["logs"] = CURRENT_JOB["logs"][-400:]
             rc = proc.wait()
             with JOB_LOCK:
+                CURRENT_PROC = None
                 CURRENT_JOB["running"] = False
                 CURRENT_JOB["exit_code"] = rc
                 CURRENT_JOB["status"] = "done" if rc == 0 else "error"
         except Exception as exc:
             with JOB_LOCK:
+                CURRENT_PROC = None
                 CURRENT_JOB["logs"].append(f"[ERROR] {exc}")
                 CURRENT_JOB["running"] = False
                 CURRENT_JOB["exit_code"] = 1
@@ -208,7 +230,7 @@ STUDIO_HTML = """<!doctype html>
   </div>
 
   <aside class="panel" style="height:fit-content;position:sticky;top:18px;">
-    <h2>🖥️ 实时运行日志 <span id="jobStatus" class="pill">空闲</span></h2>
+    <h2>🖥️ 实时运行日志 <span style="display:flex;gap:8px;align-items:center;"><span id="jobStatus" class="pill">空闲</span><button class="btn-secondary" style="padding:4px 10px;font-size:12px;" onclick="stopJob()">停止任务</button></span></h2>
     <div id="logs" class="logbox">点击右上角「🌐 1. 打开真实 Chrome 登录抖音」即可启动独立真实浏览器，绝不会提前自动关闭！</div>
     <div class="tip">
       <b>最稳 2 步上传流程（推荐）：</b><br/>
@@ -323,6 +345,11 @@ async function runLogin() {
 async function runCheck() {
   const res = await api('/api/check', getAuthOpts());
   if (!res.ok) alert(res.error);
+}
+
+async function stopJob() {
+  await api('/api/stop_job', {});
+  pollStatus();
 }
 
 async function runGenerate(mode) {
@@ -449,6 +476,11 @@ class StudioHandler(BaseHTTPRequestHandler):
         path = parsed.path
         data = self._read_json()
         py = sys.executable
+
+        if path == "/api/stop_job":
+            stop_current_job()
+            self._send_json({"ok": True})
+            return
 
         if path == "/api/launch_chrome":
             from uploader.douyin_uploader import launch_real_chrome
