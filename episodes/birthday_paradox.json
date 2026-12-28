@@ -1,0 +1,106 @@
+{
+  "slug": "birthday_paradox",
+  "series_tag": "概率思维实验室 #04",
+  "title": "只要23个人，撞生日的概率就超过50%？Python实测惊呆了！",
+  "douyin_caption": "为什么一个普通教室里几乎总有两个人同一天生日？直觉以为要180人，Python跑完10000次模拟直接打脸！AI辅助可视化制作",
+  "hashtags": ["概率论", "反直觉", "Python模拟", "数学科普", "涨知识"],
+  "cover_title": "只要23个人\n撞生日概率超50%？",
+  "cover_subtitle": "Python 模拟 10,000 个班级的真相",
+  "cover_badge": "生日悖论 · 实测",
+  "voice": "zh-CN-YunxiNeural",
+  "voice_rate": "+12%",
+  "aigc_declared": true,
+  "scenes": [
+    {
+      "id": "hook",
+      "type": "hook_card",
+      "headline": "一年有 365 天，但只要 23 人",
+      "subheadline": "就有超过一半的概率出现同一天生日！",
+      "accent_color": "#F472B6",
+      "narration": "一年有三百六十五天，你觉得房间里至少要多少人，才有一半概率出现同一天生日？很多人猜一百八十人，其实只要二十三人！",
+      "payload": {
+        "badge": "经典反直觉 · 生日悖论",
+        "big_metric": "50.7%",
+        "metric_label": "仅 23 人撞生日的真实概率",
+        "vs_left": "人类直觉：起码 180 人",
+        "vs_right": "数学真相：23 人就过半"
+      }
+    },
+    {
+      "id": "code",
+      "type": "code_race",
+      "headline": "8 行 Python 模拟 10,000 个班级",
+      "subheadline": "随机生成 23 个生日，看看有没有重复",
+      "accent_color": "#38BDF8",
+      "narration": "不信？我们直接用八行代码模拟一万个二十三人的班级，每次随机抽二十三个日期，用集合去重判断是否有人撞生日。",
+      "payload": {
+        "filename": "birthday_paradox.py",
+        "code_lines": [
+          "import random",
+          "",
+          "hits = 0",
+          "for _ in range(10_000):",
+          "    days = [random.randint(1, 365) for _ in range(23)]",
+          "    if len(set(days)) < 23:",
+          "        hits += 1",
+          "",
+          "print(f'23人撞生日概率: {hits / 10_000:.1%}')"
+        ],
+        "highlight_groups": [
+          [3, 4],
+          [5, 6, 8]
+        ]
+      }
+    },
+    {
+      "id": "sim",
+      "type": "monte_carlo",
+      "headline": "10,000 次模拟实时收敛曲线",
+      "subheadline": "每次随机抽 23 人，撞生日比例死死稳在 50.7%",
+      "accent_color": "#00F5D4",
+      "narration": "看实时模拟曲线：随着测试班级数拉到一万个，撞生日的真实比例稳稳收拢在百分之五十点七，完全打破直觉！",
+      "payload": {
+        "trials": 400,
+        "target": 0.507,
+        "seed": 23,
+        "y_label": "23人撞生日概率"
+      }
+    },
+    {
+      "id": "chart",
+      "type": "bar_chart",
+      "headline": "人数稍微一多，概率直接飙到 99%",
+      "subheadline": "为什么？因为 N 个人两两配对有 N×(N-1)/2 对！",
+      "accent_color": "#A78BFA",
+      "narration": "因为不是只和你一个人比，而是所有人两两配对！二十三人就有二百五十三对组合；到了五十人的大班，撞生日概率直接飙到百分之九十七！",
+      "payload": {
+        "unit": "%",
+        "bars": [
+          {"label": "10 人小组", "value": 12, "display": "11.7%", "color": "#38BDF8"},
+          {"label": "23 人小班", "value": 51, "display": "50.7%", "color": "#00F5D4"},
+          {"label": "30 人班级", "value": 71, "display": "70.6%", "color": "#A78BFA"},
+          {"label": "50 人大班", "value": 97, "display": "97.0%", "color": "#F59E0B"},
+          {"label": "70 人礼堂", "value": 100, "display": "99.9%", "color": "#F472B6"}
+        ],
+        "log_scale": false,
+        "callout": "密码学里著名的「生日攻击」用的就是这个原理！"
+      }
+    },
+    {
+      "id": "outro",
+      "type": "outro_cta",
+      "headline": "记住这个反直觉底层逻辑",
+      "subheadline": "配对数量是平方级暴涨，不是线性增长",
+      "accent_color": "#F472B6",
+      "narration": "配对数量按平方级暴涨，这就是密码学里著名的生日攻击原理。点个关注，评论区报出你的生日，看看有没有有缘人跟你同一天！",
+      "payload": {
+        "bullets": [
+          "不是“和你同天”，而是“任意两人同天”",
+          "23 人两两配对 = 253 组，50 人 = 1,225 组",
+          "延伸应用：哈希碰撞 & 密码学生日攻击"
+        ],
+        "cta": "评论区报生日，测测有没有同天有缘人！"
+      }
+    }
+  ]
+}

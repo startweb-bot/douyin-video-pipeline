@@ -1,0 +1,23 @@
+{
+  "slug": "birthday_paradox",
+  "title": "只要23个人，撞生日的概率就超过50%？Python实测惊呆了！",
+  "caption": "为什么一个普通教室里几乎总有两个人同一天生日？直觉以为要180人，Python跑完10000次模拟直接打脸！AI辅助可视化制作",
+  "hashtags": [
+    "概率论",
+    "反直觉",
+    "Python模拟",
+    "数学科普",
+    "涨知识"
+  ],
+  "video_file": "video.mp4",
+  "cover_file": "cover.jpg",
+  "srt_file": "subtitles.srt",
+  "resolution": "1080x1920",
+  "aspect_ratio": "9:16",
+  "duration_seconds": 52.17,
+  "aigc_declared": true,
+  "tts_engines_used": [
+    "edge-tts"
+  ],
+  "generated_at_utc": "2026-12-28T14:19:55.614329+00:00"
+}

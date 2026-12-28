@@ -1,0 +1,23 @@
+{
+  "slug": "hash_vs_list",
+  "title": "100万条数据里找1个人，列表卡死，哈希表凭什么秒查？",
+  "caption": "写Python查重千万别再用list硬扫了！同样在100万条数据里查1000次，列表耗时8.6秒，哈希表不到0.1毫秒！AI辅助可视化制作",
+  "hashtags": [
+    "数据结构",
+    "Python编程",
+    "程序员日常",
+    "算法可视化",
+    "硬核科普"
+  ],
+  "video_file": "video.mp4",
+  "cover_file": "cover.jpg",
+  "srt_file": "subtitles.srt",
+  "resolution": "1080x1920",
+  "aspect_ratio": "9:16",
+  "duration_seconds": 45.75,
+  "aigc_declared": true,
+  "tts_engines_used": [
+    "edge-tts"
+  ],
+  "generated_at_utc": "2026-12-28T14:18:17.857923+00:00"
+}

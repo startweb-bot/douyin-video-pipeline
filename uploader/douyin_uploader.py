@@ -61,7 +61,13 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     mode.add_argument(
         "--upload",
         type=str,
-        help="指定成品包目录（包含 video.mp4, cover.jpg, meta.json）",
+        help="指定单个成品包目录（包含 video.mp4, cover.jpg, meta.json）",
+    )
+    mode.add_argument(
+        "--upload-batch",
+        nargs="+",
+        type=str,
+        help="批量上传多个成品包目录（配合 --cdp-url 会在真实 Chrome 中逐个打开并填好发布页）",
     )
     parser.add_argument(
         "--account",
@@ -805,6 +811,26 @@ def main(argv: Optional[List[str]] = None) -> int:
             cdp_url=args.cdp_url,
         )
         return 0 if ok else 2
+
+    if args.upload_batch:
+        rc = 0
+        for idx, bpath in enumerate(args.upload_batch, start=1):
+            print(f"\n📦 [{idx}/{len(args.upload_batch)}] 开始批量上传: {bpath}", flush=True)
+            code = upload_bundle(
+                bundle_dir=Path(bpath),
+                account=args.account,
+                profile_dir=args.profile_dir,
+                channel=args.chrome_channel,
+                cdp_url=args.cdp_url,
+                draft_mode=args.draft or (not args.auto_confirm and not args.schedule),
+                schedule_str=args.schedule,
+                upload_cover=not args.no_cover,
+                auto_confirm=args.auto_confirm,
+                non_interactive=args.non_interactive,
+            )
+            if code != 0:
+                rc = code
+        return rc
 
     return upload_bundle(
         bundle_dir=Path(args.upload),

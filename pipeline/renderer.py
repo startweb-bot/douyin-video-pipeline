@@ -551,10 +551,18 @@ class VideoRenderer:
         else:
             disp_metric = raw_metric
 
-        m_font = self.fonts.get("bold", 142)
-        mb = draw.textbbox((0, 0), disp_metric, font=m_font)
+        # Auto-fit metric font cleanly inside the pulsing halo
+        font_size = 142
+        while font_size > 72:
+            m_font = self.fonts.get("bold", font_size)
+            mb = draw.textbbox((0, 0), disp_metric, font=m_font)
+            if (mb[2] - mb[0]) <= 360:
+                break
+            font_size -= 10
+        mw = mb[2] - mb[0]
+        mh = mb[3] - mb[1]
         draw.text(
-            (cx - (mb[2] - mb[0]) // 2, 600),
+            (cx - mw // 2, cy - mh // 2 - 22),
             disp_metric,
             font=m_font,
             fill=(255, 255, 255, 255),
@@ -886,7 +894,7 @@ class VideoRenderer:
         draw.text((SAFE_LEFT + 44, top + 34), f"{cur_ratio * 100:.2f}%", font=big_f, fill=accent)
         draw.text(
             (SAFE_LEFT + 48, top + 128),
-            f"当前模拟次数 N = {sim_trials:,}  |  理论值 {target * 100:.0f}%",
+            f"当前模拟次数 N = {sim_trials:,}  |  理论值 {target * 100:.1f}%",
             font=sub_f,
             fill=(148, 163, 184, 240),
         )
@@ -898,18 +906,19 @@ class VideoRenderer:
         ph = pb - pt
         draw.rounded_rectangle([pl, pt, pr, pb], radius=16, fill=(9, 13, 24, 210), outline=(51, 65, 85, 170), width=1)
 
-        # Y-axis labels (0.2 -> 0.8)
+        # Y-axis grid & labels (0.25 -> 0.75)
         y_min, y_max = 0.25, 0.75
         axis_f = self.fonts.get("mono", 20)
         for v in [0.3, 0.4, 0.5, 0.6, 0.7]:
             py = int(pb - ((v - y_min) / (y_max - y_min)) * ph)
-            if abs(v - target) < 1e-6:
-                # Dashed target reference line
-                for dx in range(pl + 8, pr - 8, 22):
-                    draw.line([(dx, py), (min(dx + 12, pr - 8), py)], fill=(250, 204, 21, 210), width=3)
-            else:
-                draw.line([(pl + 4, py), (pr - 4, py)], fill=(51, 65, 85, 90), width=1)
+            draw.line([(pl + 4, py), (pr - 4, py)], fill=(51, 65, 85, 90), width=1)
             draw.text((SAFE_LEFT + 18, py - 12), f"{int(v * 100)}%", font=axis_f, fill=(148, 163, 184, 200))
+
+        # Dashed gold target reference line at exact target
+        ty_clamped = max(y_min, min(y_max, target))
+        t_py = int(pb - ((ty_clamped - y_min) / (y_max - y_min)) * ph)
+        for dx in range(pl + 8, pr - 8, 22):
+            draw.line([(dx, t_py), (min(dx + 12, pr - 8), t_py)], fill=(250, 204, 21, 220), width=3)
 
         # Plot convergence polyline
         pts: List[Tuple[int, int]] = []
