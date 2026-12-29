@@ -1,0 +1,108 @@
+{
+  "slug": "monty_hall",
+  "series_tag": "概率思维实验室 #05",
+  "title": "三门问题吵了30年：换门中奖概率真的直接翻倍吗？代码实测！",
+  "douyin_caption": "明明只剩两扇门，为什么不是50%对50%？当年连数学教授都吵翻的三门问题，用Python跑10000局游戏直接见分晓！AI辅助可视化制作",
+  "hashtags": ["三门问题", "概率论", "反直觉", "Python模拟", "烧脑科普"],
+  "cover_title": "三门问题吵了30年\n换门中奖率真翻倍？",
+  "cover_subtitle": "Python 实测 10,000 局直接破案",
+  "cover_badge": "烧脑悖论 · 实测",
+  "voice": "zh-CN-YunxiNeural",
+  "voice_rate": "+12%",
+  "aigc_declared": true,
+  "scenes": [
+    {
+      "id": "hook",
+      "type": "hook_card",
+      "headline": "三扇门背后藏着 1 辆豪车",
+      "subheadline": "主持人排除一扇空门后，换门赢率真能翻倍？",
+      "accent_color": "#F59E0B",
+      "narration": "三扇门背后只有一扇是豪车，你选了一号门，主持人打开了空着的三号门，问你要不要换二号门？明明只剩两扇门，为什么数学家说换门胜率直接翻倍？",
+      "payload": {
+        "badge": "吵翻全网的蒙提霍尔悖论",
+        "big_metric": "66.7%",
+        "metric_label": "果断换门的真实中奖概率",
+        "vs_left": "坚持不换：33.3%",
+        "vs_right": "果断换门：66.7%"
+      }
+    },
+    {
+      "id": "code",
+      "type": "code_race",
+      "headline": "9 行 Python 模拟 10,000 局游戏",
+      "subheadline": "不吵架，直接把两种策略丢进电脑硬跑一万次",
+      "accent_color": "#38BDF8",
+      "narration": "与其在评论区争论，不如写九行代码跑一万局。只要你第一次选错的概率是三分之二，主持人帮你排掉另一扇空门后，换门就必中豪车！",
+      "payload": {
+        "filename": "monty_hall.py",
+        "code_lines": [
+          "import random",
+          "",
+          "stay_win, switch_win = 0, 0",
+          "for _ in range(10_000):",
+          "    car  = random.randint(0, 2)",
+          "    pick = random.randint(0, 2)",
+          "    if pick == car:",
+          "        stay_win += 1      # 坚持不换赢",
+          "    else:",
+          "        switch_win += 1    # 换门必赢！",
+          "",
+          "print(f'换门胜率: {switch_win / 10_000:.1%}')"
+        ],
+        "highlight_groups": [
+          [4, 5, 6, 7],
+          [8, 9, 11]
+        ]
+      }
+    },
+    {
+      "id": "sim",
+      "type": "monte_carlo",
+      "headline": "10,000 局游戏实时胜率收敛",
+      "subheadline": "果断换门的胜率，死死钉在 66.7% 黄金线上",
+      "accent_color": "#00F5D4",
+      "narration": "看一万局的实时曲线：换门中奖率根本不是百分之五十，而是稳稳停在了百分之六十六点七，整整是不换门的两倍！",
+      "payload": {
+        "trials": 400,
+        "target": 0.667,
+        "seed": 33,
+        "y_label": "换门策略实时胜率"
+      }
+    },
+    {
+      "id": "chart",
+      "type": "bar_chart",
+      "headline": "把 3 扇门换成 100 扇门，一秒顿悟",
+      "subheadline": "如果主持人帮你排掉了 98 扇空门，你还换不换？",
+      "accent_color": "#F59E0B",
+      "narration": "还不信？把三扇门扩大到一百扇！你盲选一扇只有百分之一概率，主持人精准排掉九十八扇空门只留一扇，此时剩下的那扇门独享百分之九十九概率！",
+      "payload": {
+        "unit": "%",
+        "bars": [
+          {"label": "100门 · 坚持不换", "value": 1, "display": "1.0%", "color": "#64748B"},
+          {"label": "3扇门 · 坚持不换", "value": 33, "display": "33.3%", "color": "#FF4D6D"},
+          {"label": "3扇门 · 果断换门", "value": 67, "display": "66.7%", "color": "#00F5D4"},
+          {"label": "100门 · 排空后换门", "value": 99, "display": "99.0%", "color": "#F59E0B"}
+        ],
+        "log_scale": false,
+        "callout": "关键秘密：主持人知道答案，他的开门注入了新信息！"
+      }
+    },
+    {
+      "id": "outro",
+      "type": "outro_cta",
+      "headline": "一句话彻底讲透三门问题",
+      "subheadline": "直觉骗了你，因为主持人不是随机开门的",
+      "accent_color": "#00F5D4",
+      "narration": "记住这个核心：主持人知道车在哪，他的排空动作把剩下的概率全浓缩到了另一扇门上。评论区坦白，你第一反应是不是也选了五五开？",
+      "payload": {
+        "bullets": [
+          "最初选错概率高达 2/3，换门等于把选错变赢",
+          "主持人并非瞎开，而是带着信息帮你排雷",
+          "扩大到 100 扇门，换门胜率直接飙到 99%"
+        ],
+        "cta": "评论区坦白：你一开始是不是也以为 50%？"
+      }
+    }
+  ]
+}

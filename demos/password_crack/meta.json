@@ -1,0 +1,23 @@
+{
+  "slug": "password_crack",
+  "title": "你的6位纯数字密码，在电脑面前到底能撑几秒？数据算完吓一跳！",
+  "caption": "为什么银行和网站总催你改长密码？用Python算一遍不同长度密码的组合数和估算耗时，看完赶紧检查自己的密码！AI辅助可视化制作",
+  "hashtags": [
+    "信息安全",
+    "数据可视化",
+    "Python",
+    "涨知识",
+    "硬核科普"
+  ],
+  "video_file": "video.mp4",
+  "cover_file": "cover.jpg",
+  "srt_file": "subtitles.srt",
+  "resolution": "1080x1920",
+  "aspect_ratio": "9:16",
+  "duration_seconds": 49.76,
+  "aigc_declared": true,
+  "tts_engines_used": [
+    "edge-tts"
+  ],
+  "generated_at_utc": "2026-12-29T12:14:45.672734+00:00"
+}

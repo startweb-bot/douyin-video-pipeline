@@ -1,0 +1,23 @@
+{
+  "slug": "monty_hall",
+  "title": "三门问题吵了30年：换门中奖概率真的直接翻倍吗？代码实测！",
+  "caption": "明明只剩两扇门，为什么不是50%对50%？当年连数学教授都吵翻的三门问题，用Python跑10000局游戏直接见分晓！AI辅助可视化制作",
+  "hashtags": [
+    "三门问题",
+    "概率论",
+    "反直觉",
+    "Python模拟",
+    "烧脑科普"
+  ],
+  "video_file": "video.mp4",
+  "cover_file": "cover.jpg",
+  "srt_file": "subtitles.srt",
+  "resolution": "1080x1920",
+  "aspect_ratio": "9:16",
+  "duration_seconds": 58.27,
+  "aigc_declared": true,
+  "tts_engines_used": [
+    "edge-tts"
+  ],
+  "generated_at_utc": "2026-12-29T12:09:58.219091+00:00"
+}

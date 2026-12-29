@@ -545,7 +545,8 @@ class VideoRenderer:
             suffix = m.group(2)
             cur_num = target_num * ease_out_cubic(local_t / 1.1)
             if "." in m.group(1):
-                disp_metric = f"{cur_num:.1f}{suffix}"
+                decimals = len(m.group(1).split(".")[1])
+                disp_metric = f"{cur_num:.{decimals}f}{suffix}"
             else:
                 disp_metric = f"{int(round(cur_num))}{suffix}"
         else:
@@ -906,10 +907,19 @@ class VideoRenderer:
         ph = pb - pt
         draw.rounded_rectangle([pl, pt, pr, pb], radius=16, fill=(9, 13, 24, 210), outline=(51, 65, 85, 170), width=1)
 
-        # Y-axis grid & labels (0.25 -> 0.75)
-        y_min, y_max = 0.25, 0.75
+        # Adaptive Y-axis grid & labels so both 50% and 66.7% targets sit comfortably centered
+        if target > 0.6:
+            y_min, y_max = 0.35, 0.90
+            ticks = [0.4, 0.5, 0.6, 0.7, 0.8]
+        elif target < 0.4:
+            y_min, y_max = 0.10, 0.65
+            ticks = [0.2, 0.3, 0.4, 0.5, 0.6]
+        else:
+            y_min, y_max = 0.25, 0.75
+            ticks = [0.3, 0.4, 0.5, 0.6, 0.7]
+
         axis_f = self.fonts.get("mono", 20)
-        for v in [0.3, 0.4, 0.5, 0.6, 0.7]:
+        for v in ticks:
             py = int(pb - ((v - y_min) / (y_max - y_min)) * ph)
             draw.line([(pl + 4, py), (pr - 4, py)], fill=(51, 65, 85, 90), width=1)
             draw.text((SAFE_LEFT + 18, py - 12), f"{int(v * 100)}%", font=axis_f, fill=(148, 163, 184, 200))
