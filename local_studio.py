@@ -117,6 +117,8 @@ def start_background_job(name: str, cmd: List[str]) -> bool:
 
             env = dict(os.environ)
             env["PYTHONUNBUFFERED"] = "1"
+            env["PYTHONUTF8"] = "1"
+            env["PYTHONIOENCODING"] = "utf-8"
             proc = subprocess.Popen(
                 cmd,
                 cwd=str(ROOT_DIR),

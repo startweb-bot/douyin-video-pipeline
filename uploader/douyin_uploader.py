@@ -184,24 +184,29 @@ UNAUTH_INDICATORS = [
 
 def find_system_chrome() -> Optional[str]:
     """Locate a genuine installed Chrome/Edge binary on macOS, Windows, or Linux."""
+    import os
     import shutil
 
+    local_app = os.environ.get("LOCALAPPDATA", "")
     candidates = [
         # macOS
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
         "/Applications/Chromium.app/Contents/MacOS/Chromium",
-        # Windows
+        # Windows (system & per-user installs)
         r"C:\Program Files\Google\Chrome\Application\chrome.exe",
         r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        str(Path(local_app) / "Google" / "Chrome" / "Application" / "chrome.exe") if local_app else "",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        str(Path(local_app) / "Microsoft" / "Edge" / "Application" / "msedge.exe") if local_app else "",
         # Linux
         "/usr/bin/google-chrome",
         "/usr/bin/chromium",
         "/usr/bin/chromium-browser",
     ]
     for path in candidates:
-        if Path(path).exists():
+        if path and Path(path).exists():
             return path
     for cmd in ("google-chrome", "chromium", "chrome", "msedge"):
         found = shutil.which(cmd)
@@ -215,8 +220,8 @@ def launch_real_chrome(
     account: str = "default",
     start_url: str = CREATOR_HOME_URL,
 ) -> Tuple[bool, str]:
-    """Launch a genuine standalone Chrome with remote-debugging-port and an isolated
-    --user-data-dir so it never collides with an already-open Chrome session and works on Chrome 136+."""
+    """Launch a genuine standalone Chrome/Edge with remote-debugging-port and an isolated
+    --user-data-dir so it never collides with an already-open session and works on Chrome 136+."""
     import subprocess
     import urllib.request
 
@@ -224,13 +229,13 @@ def launch_real_chrome(
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=1.5) as resp:
             if resp.status == 200:
-                return True, f"已检测到本机真实 Chrome 调试端口 http://127.0.0.1:{port} 正在运行，可直接登录或上传。"
+                return True, f"已检测到本机真实浏览器调试端口 http://127.0.0.1:{port} 正在运行，可直接登录或上传。"
     except Exception:
         pass
 
     chrome_bin = find_system_chrome()
     if not chrome_bin:
-        return False, "未在本机找到 Chrome / Edge 浏览器，请先安装 Google Chrome。"
+        return False, "未在本机找到 Chrome / Edge 浏览器，请先安装 Google Chrome 或 Microsoft Edge。"
 
     safe_acc = "".join(c if c.isalnum() or c in "-_" else "_" for c in account.strip()) or "default"
     data_dir = (Path(__file__).resolve().parent / ".real_chrome_profile" / safe_acc).resolve()
@@ -244,13 +249,20 @@ def launch_real_chrome(
         "--no-default-browser-check",
         start_url,
     ]
-    subprocess.Popen(
-        cmd,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-    )
-    return True, f"已启动独立真实 Chrome（端口 {port}，目录 {data_dir.name}）。请在弹出的 Chrome 中扫码登录抖音，登录完成后保持该窗口打开，再点击「上传到抖音」！ "
+    popen_kwargs: dict = {
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+    }
+    if sys.platform == "win32":
+        popen_kwargs["creationflags"] = (
+            getattr(subprocess, "DETACHED_PROCESS", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        )
+    else:
+        popen_kwargs["start_new_session"] = True
+
+    subprocess.Popen(cmd, **popen_kwargs)
+    return True, f"已启动独立真实浏览器（端口 {port}，目录 {data_dir.name}）。请在弹出的窗口中扫码登录抖音，登录完成后保持该窗口打开，再点击「上传到抖音」！"
 
 
 def get_found_auth_cookies(context: BrowserContext) -> List[str]:
