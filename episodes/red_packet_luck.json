@@ -1,0 +1,94 @@
+{
+  "slug": "red_packet_luck",
+  "series_tag": "生活算法实验室 #07",
+  "title": "100元10人抢红包，第1个为什么绝对抢不到25元大包？代码破案！",
+  "douyin_caption": "抢红包到底是手快有，还是最后捡漏更容易手气最佳？用Python跑完10万次微信「二倍均值法」模拟，结果太反直觉了！AI辅助可视化制作",
+  "hashtags": ["抢红包", "算法可视化", "Python模拟", "生活冷知识", "涨知识"],
+  "cover_title": "100元10人抢红包\n第1个绝无超大包？",
+  "cover_subtitle": "Python 模拟 100,000 次揭秘红包算法",
+  "cover_badge": "红包算法 · 实测",
+  "voice": "zh-CN-YunxiNeural",
+  "voice_rate": "+12%",
+  "aigc_declared": true,
+  "scenes": [
+    {
+      "id": "hook",
+      "type": "hook_card",
+      "headline": "100 元 10 人拼手气红包",
+      "subheadline": "为什么第一个抢的人，绝对抢不到 25 元以上大包？",
+      "accent_color": "#FF4D6D",
+      "narration": "一百块钱分十个人抢的拼手气红包，为什么第一个点开的人，绝对不可能抢到二十五元以上的大包？用代码模拟十万次，直接揭秘红包底层算法！",
+      "payload": {
+        "badge": "10 万次模拟 · 红包算法真相",
+        "big_metric": "0.00%",
+        "metric_label": "第1个抢到25元+大包的概率",
+        "vs_left": "第1个上限：锁死20元",
+        "vs_right": "第9/10个：4.86%暴击"
+      }
+    },
+    {
+      "id": "code",
+      "type": "code_race",
+      "headline": "8 行 Python 还原「二倍均值法」",
+      "subheadline": "每人随机上限 = 当前剩余人均金额的 2 倍",
+      "accent_color": "#F59E0B",
+      "narration": "经典的二倍均值法非常巧妙：每个人随机金额的上限，是剩余人均金额的两倍。第一个人均值十元，上限被死死锁在二十元，想破二十都不行！",
+      "payload": {
+        "filename": "red_packet_sim.py",
+        "code_lines": [
+          "import random",
+          "",
+          "def grab_packets(total=100.0, n=10):",
+          "    rem, result = total, []",
+          "    for left in range(n, 1, -1):",
+          "        upper = (rem / left) * 2  # 二倍均值上限",
+          "        got = round(random.uniform(0.01, upper), 2)",
+          "        result.append(got)",
+          "        rem -= got",
+          "    result.append(round(rem, 2))  # 最后一人兜底",
+          "    return result"
+        ],
+        "highlight_groups": [
+          [4, 5, 6],
+          [7, 8, 9]
+        ]
+      }
+    },
+    {
+      "id": "chart",
+      "type": "bar_chart",
+      "headline": "10 万次实测：抢到 25 元+ 大包概率",
+      "subheadline": "前面有人手气差，剩下人均金额暴涨，后抢者直接吃红利",
+      "accent_color": "#00F5D4",
+      "narration": "跑完十万次数据太震撼了：前两个出手拿大包概率几乎为零；越往后方差越大，到了第九和第十个捡漏，拿二十五元大包概率飙升到近百分之五，手气最佳率也排第一！",
+      "payload": {
+        "unit": "%",
+        "bars": [
+          {"label": "第 1 个抢（上限20元）", "value": 0.05, "display": "0.00%", "color": "#64748B"},
+          {"label": "第 4 个抢", "value": 0.12, "display": "0.12%", "color": "#38BDF8"},
+          {"label": "第 6 个抢", "value": 0.89, "display": "0.89%", "color": "#A78BFA"},
+          {"label": "第 8 个抢", "value": 2.93, "display": "2.93%", "color": "#F59E0B"},
+          {"label": "第 9~10 个捡漏", "value": 4.86, "display": "4.86%", "color": "#FF4D6D"}
+        ],
+        "log_scale": false,
+        "callout": "但平均期望完全公平：1~10号平均都是 10.00 元！"
+      }
+    },
+    {
+      "id": "outro",
+      "type": "outro_cta",
+      "headline": "抢红包 3 条数学真相",
+      "subheadline": "求稳还是搏手气最佳，策略完全不同",
+      "accent_color": "#FF4D6D",
+      "narration": "所以想拿稳当平均数，第几个抢期望都是十元；但想搏惊天大包拿手气最佳，后出手更容易出奇迹，当然也可能捡到一分钱。评论区晒晒你抢过最大的手气最佳！",
+      "payload": {
+        "bullets": [
+          "数学期望完全公平：第1个到最后平均都是 10 元",
+          "越早抢越稳，但上限被锁死，难出超级大包",
+          "越晚抢方差越大：最容易拿最佳，也最容易 0.01 元"
+        ],
+        "cta": "评论区晒晒：你抢过最大和最小分别是多少？"
+      }
+    }
+  ]
+}

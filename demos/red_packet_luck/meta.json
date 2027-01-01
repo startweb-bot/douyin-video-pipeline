@@ -1,0 +1,23 @@
+{
+  "slug": "red_packet_luck",
+  "title": "100元10人抢红包，第1个为什么绝对抢不到25元大包？代码破案！",
+  "caption": "抢红包到底是手快有，还是最后捡漏更容易手气最佳？用Python跑完10万次微信「二倍均值法」模拟，结果太反直觉了！AI辅助可视化制作",
+  "hashtags": [
+    "抢红包",
+    "算法可视化",
+    "Python模拟",
+    "生活冷知识",
+    "涨知识"
+  ],
+  "video_file": "video.mp4",
+  "cover_file": "cover.jpg",
+  "srt_file": "subtitles.srt",
+  "resolution": "1080x1920",
+  "aspect_ratio": "9:16",
+  "duration_seconds": 50.77,
+  "aigc_declared": true,
+  "tts_engines_used": [
+    "edge-tts"
+  ],
+  "generated_at_utc": "2027-01-01T15:03:34.259799+00:00"
+}

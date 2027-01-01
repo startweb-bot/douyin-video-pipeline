@@ -1,0 +1,23 @@
+{
+  "slug": "gacha_pity_math",
+  "title": "1%爆率抽100发真的必出金吗？Python模拟1万名玩家结果扎心了！",
+  "caption": "为什么1%概率的抽卡和盲盒，连抽100次还是经常血本无归？用Python跑10000次抽卡模拟，30秒看懂1-1/e魔咒！AI辅助可视化制作",
+  "hashtags": [
+    "抽卡概率",
+    "盲盒",
+    "数学科普",
+    "Python模拟",
+    "反直觉"
+  ],
+  "video_file": "video.mp4",
+  "cover_file": "cover.jpg",
+  "srt_file": "subtitles.srt",
+  "resolution": "1080x1920",
+  "aspect_ratio": "9:16",
+  "duration_seconds": 58.15,
+  "aigc_declared": true,
+  "tts_engines_used": [
+    "edge-tts"
+  ],
+  "generated_at_utc": "2027-01-01T15:05:23.540647+00:00"
+}

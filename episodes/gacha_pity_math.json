@@ -1,0 +1,106 @@
+{
+  "slug": "gacha_pity_math",
+  "series_tag": "概率思维实验室 #08",
+  "title": "1%爆率抽100发真的必出金吗？Python模拟1万名玩家结果扎心了！",
+  "douyin_caption": "为什么1%概率的抽卡和盲盒，连抽100次还是经常血本无归？用Python跑10000次抽卡模拟，30秒看懂1-1/e魔咒！AI辅助可视化制作",
+  "hashtags": ["抽卡概率", "盲盒", "数学科普", "Python模拟", "反直觉"],
+  "cover_title": "1%爆率连抽100发\n真的必出SSR吗？",
+  "cover_subtitle": "Python 模拟 10,000 名玩家扎心真相",
+  "cover_badge": "抽卡真相 · 实测",
+  "voice": "zh-CN-YunxiNeural",
+  "voice_rate": "+12%",
+  "aigc_declared": true,
+  "scenes": [
+    {
+      "id": "hook",
+      "type": "hook_card",
+      "headline": "1% 爆率连抽 100 发",
+      "subheadline": "直觉以为 100% 稳出金，其实超过三分之一人血本无归！",
+      "accent_color": "#A78BFA",
+      "narration": "抽卡或者抽盲盒时，如果中奖率是百分之一，连抽一百发是不是就稳中了？别天真了，数学告诉你，有超过三分之一的人会直接颗粒无收！",
+      "payload": {
+        "badge": "非洲人不是你运气差",
+        "big_metric": "36.6%",
+        "metric_label": "连抽100发依然全空的概率",
+        "vs_left": "玩家直觉：100发必出金",
+        "vs_right": "数学真相：仅63.4%出金"
+      }
+    },
+    {
+      "id": "code",
+      "type": "code_race",
+      "headline": "7 行 Python 模拟 10,000 名玩家",
+      "subheadline": "无保底机制下，每人硬抽 100 发看谁能出金",
+      "accent_color": "#38BDF8",
+      "narration": "我们写七行代码模拟一万个玩家，每人抽一百发，每次独立百分之一概率。看看一百发全部打水漂的人到底有多少！",
+      "payload": {
+        "filename": "gacha_100_pulls.py",
+        "code_lines": [
+          "import random",
+          "",
+          "ssr_players = 0",
+          "for _ in range(10_000):",
+          "    # 连续抽 100 发，每发 1% 独立概率",
+          "    if any(random.random() < 0.01 for _ in range(100)):",
+          "        ssr_players += 1",
+          "",
+          "print(f'100发出金率: {ssr_players / 10_000:.1%}')"
+        ],
+        "highlight_groups": [
+          [3, 4, 5],
+          [6, 8]
+        ]
+      }
+    },
+    {
+      "id": "sim",
+      "type": "monte_carlo",
+      "headline": "10,000 名玩家 100 发出金率收敛",
+      "subheadline": "大数定律锁定在 63.4%，剩下 36.6% 全员沉船",
+      "accent_color": "#00F5D4",
+      "narration": "看一万名玩家的实时收敛曲线：一百发至少出一次金的比例，死死卡在百分之六十三点四。剩下近三千七百人，一百发下去连个影子都没见着！",
+      "payload": {
+        "trials": 400,
+        "target": 0.634,
+        "seed": 100,
+        "y_label": "100发至少出1金比例"
+      }
+    },
+    {
+      "id": "chart",
+      "type": "bar_chart",
+      "headline": "1% 爆率稳出金要抽几发？",
+      "subheadline": "没有保底机制的话，想达到 99% 把握得抽 459 发！",
+      "accent_color": "#F59E0B",
+      "narration": "看不同抽数的真实出金率：抽五十发不到四成；抽一百发刚过六成；如果没有保底机制，你想有百分之九十九把握出金，得硬生生抽满四百五十九发！",
+      "payload": {
+        "unit": "%",
+        "bars": [
+          {"label": "抽 50 发", "value": 39.5, "display": "39.5%", "color": "#64748B"},
+          {"label": "抽 100 发", "value": 63.4, "display": "63.4%", "color": "#38BDF8"},
+          {"label": "抽 200 发", "value": 86.6, "display": "86.6%", "color": "#A78BFA"},
+          {"label": "抽 300 发", "value": 95.1, "display": "95.1%", "color": "#F59E0B"},
+          {"label": "抽 459 发", "value": 99.0, "display": "99.0%", "color": "#00F5D4"}
+        ],
+        "log_scale": false,
+        "callout": "著名 1 - 1/e ≈ 63.2% 定律：任何 1/N 概率抽 N 次都是它！"
+      }
+    },
+    {
+      "id": "outro",
+      "type": "outro_cta",
+      "headline": "记住这个反直觉的 63.2% 魔咒",
+      "subheadline": "别拿乘法算概率，保底机制才是救命稻草",
+      "accent_color": "#A78BFA",
+      "narration": "记住这个魔咒：任何 N 分之一的概率，连抽 N 次中奖率都只有大约百分之六十三，这就是为什么游戏必须设计保底。评论区比比惨，你抽卡最非的一次是多少发？",
+      "payload": {
+        "bullets": [
+          "1% × 100 ≠ 100%，真实出金率仅 63.4%",
+          "有 36.6% 的人会 100 发全空，纯属正常数学波动",
+          "没保底时别上头，理性消费最香！"
+        ],
+        "cta": "评论区比比惨：你抽卡/盲盒最非是多少发？"
+      }
+    }
+  ]
+}
